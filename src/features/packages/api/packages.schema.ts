@@ -3,10 +3,14 @@ import { z } from 'zod';
 export const packageDtoSchema = z.object({
   name: z.string(),
   version: z.string(),
-  kind: z.enum(['formula', 'cask']),
+  // "winget" is what Windows reports; formula/cask are Homebrew's shapes.
+  kind: z.enum(['formula', 'cask', 'winget']),
   outdated: z.boolean(),
   latestVersion: z.string().nullable(),
   pinned: z.boolean(),
+  // winget only: package id and source. Homebrew rows carry null.
+  id: z.string().nullable().optional(),
+  source: z.string().nullable().optional(),
 });
 export const packagesSchema = z.array(packageDtoSchema);
 export type PackageDto = z.infer<typeof packageDtoSchema>;

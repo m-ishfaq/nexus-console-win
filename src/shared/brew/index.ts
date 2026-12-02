@@ -8,7 +8,10 @@ export {
   useStartService,
   useStopService,
   useRestartService,
+  useElevatedServiceAction,
+  useRedisServiceAction,
   useSetLinkIntent,
+  type ElevatedServiceAction,
   useInstallFormula,
   useUninstallFormula,
 } from './mutations';

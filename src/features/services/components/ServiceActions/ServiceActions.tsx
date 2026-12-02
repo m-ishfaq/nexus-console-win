@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { Play, Square, Link2, Unlink, Download, TerminalSquare, ScrollText } from 'lucide-react';
+import { IpcError } from '@/shared/tauri';
 import { useAppDispatch } from '@/shared/state/hooks';
 import { setIntent } from '@/shared/state/serviceIntentSlice';
 import { openTerminal } from '@/shared/state/terminalsSlice';
 import { markUserStop } from '@/shared/lib/userStops';
 import { Button } from '@/shared/ui/Button';
 import { Spinner } from '@/shared/ui/Spinner/Spinner';
-import { useSetLinkIntent, useInstallFormula } from '@/shared/brew';
+import { useSetLinkIntent, useInstallFormula, type ElevatedServiceAction } from '@/shared/brew';
+import { ElevateDialog, type ElevationRequest } from '../ElevateDialog';
 import { useServiceControls } from '@/features/services/useServiceControls';
 import { powerState } from './powerState';
 import type { ServiceActionsProps } from './ServiceActions.types';
@@ -13,6 +16,8 @@ import type { ServiceActionsProps } from './ServiceActions.types';
 export const ServiceActions = ({ service, compact = false }: ServiceActionsProps) => {
   const dispatch = useAppDispatch();
   const { startMut, stopMut, start, stop } = useServiceControls();
+  // Windows refused the action → offer the same action behind one UAC prompt.
+  const [elevationAction, setElevationAction] = useState<ElevatedServiceAction | null>(null);
   const relink = useSetLinkIntent();
   const install = useInstallFormula();
 
@@ -44,9 +49,19 @@ export const ServiceActions = ({ service, compact = false }: ServiceActionsProps
   };
 
   // Intent + user-stop bookkeeping live in useServiceControls (shared with bulk).
-  // Errors surface via the global toast; catch just avoids an unhandled rejection.
-  const handleStart = () => void start(service).catch(() => {});
-  const handleStop = () => void stop(service).catch(() => {});
+  // Errors surface via the global toast; a permission error also opens the UAC
+  // dialog, which is the only path that elevates.
+  const handleDenied = (action: ElevatedServiceAction) => (e: unknown) => {
+    if (e instanceof IpcError && e.kind === 'forbidden') setElevationAction(action);
+  };
+  const handleStart = () => void start(service).catch(handleDenied('start'));
+  const handleStop = () => void stop(service).catch(handleDenied('stop'));
+
+  const elevation: ElevationRequest | null = elevationAction && {
+    name: service.formula,
+    displayName: service.displayName,
+    action: elevationAction,
+  };
 
   const openCli = () =>
     dispatch(openTerminal({ formula: service.formula, title: service.displayName, kind: 'cli' }));
@@ -113,46 +128,56 @@ export const ServiceActions = ({ service, compact = false }: ServiceActionsProps
 
   if (compact) {
     return (
-      <div className="flex flex-nowrap items-center gap-1">
-        {actions.map(({ key, label, Icon, onClick, variant, disabled, loading }) => (
-          <Button
-            key={key}
-            variant={variant}
-            size="icon"
-            disabled={disabled}
-            onClick={onClick}
-            aria-label={label}
-            title={label}
-          >
-            {loading ? <Spinner className="h-4 w-4 text-current" /> : <Icon className="h-4 w-4" />}
-          </Button>
-        ))}
-      </div>
+      <>
+        <div className="flex flex-nowrap items-center gap-1">
+          {actions.map(({ key, label, Icon, onClick, variant, disabled, loading }) => (
+            <Button
+              key={key}
+              variant={variant}
+              size="icon"
+              disabled={disabled}
+              onClick={onClick}
+              aria-label={label}
+              title={label}
+            >
+              {loading ? (
+                <Spinner className="h-4 w-4 text-current" />
+              ) : (
+                <Icon className="h-4 w-4" />
+              )}
+            </Button>
+          ))}
+        </div>
+        <ElevateDialog request={elevation} onClose={() => setElevationAction(null)} />
+      </>
     );
   }
 
   return (
-    // Equal-width buttons fill the footer in one clean row. No `min-w-0`/`truncate`,
-    // so flex-1 never shrinks a button below its label — no more "St…"/"Lo…".
-    // The grid's min card width (ServiceGrid) guarantees all four fit.
-    <div className="flex items-center gap-1.5">
-      {actions.map(({ key, label, Icon, onClick, variant, disabled, loading }) => (
-        <Button
-          key={key}
-          variant={variant}
-          size="sm"
-          disabled={disabled}
-          onClick={onClick}
-          className="flex-1 gap-1.5 px-2"
-        >
-          {loading ? (
-            <Spinner className="h-3.5 w-3.5 shrink-0 text-current" />
-          ) : (
-            <Icon className="h-3.5 w-3.5 shrink-0" />
-          )}
-          {label}
-        </Button>
-      ))}
-    </div>
+    <>
+      {/* Equal-width buttons fill the footer in one clean row. No `min-w-0`/`truncate`,
+          so flex-1 never shrinks a button below its label — no more "St…"/"Lo…".
+          The grid's min card width (ServiceGrid) guarantees all four fit. */}
+      <div className="flex items-center gap-1.5">
+        {actions.map(({ key, label, Icon, onClick, variant, disabled, loading }) => (
+          <Button
+            key={key}
+            variant={variant}
+            size="sm"
+            disabled={disabled}
+            onClick={onClick}
+            className="flex-1 gap-1.5 px-2"
+          >
+            {loading ? (
+              <Spinner className="h-3.5 w-3.5 shrink-0 text-current" />
+            ) : (
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+            )}
+            {label}
+          </Button>
+        ))}
+      </div>
+      <ElevateDialog request={elevation} onClose={() => setElevationAction(null)} />
+    </>
   );
 };

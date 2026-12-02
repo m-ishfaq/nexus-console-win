@@ -1,3 +1,5 @@
+// macOS-only internals still compiled on Windows to keep the command surface stable.
+#![cfg_attr(windows, allow(dead_code))]
 use std::collections::HashMap;
 
 /// Parse `launchctl list` → formula name → pid, for `homebrew.mxcl.*` labels with

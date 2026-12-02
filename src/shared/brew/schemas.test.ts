@@ -14,6 +14,7 @@ test('parses a running service with stats', () => {
       port: 6379,
       healthy: true,
       plist: '/opt/homebrew/opt/redis/homebrew.mxcl.redis.plist',
+      dependsOn: null,
     },
   ];
   expect(servicesSchema.parse(raw)).toHaveLength(1);
@@ -31,6 +32,7 @@ test('accepts nulls (stopped / no stats)', () => {
       port: 80,
       healthy: null,
       plist: null,
+      dependsOn: null,
     },
   ];
   expect(() => servicesSchema.parse(raw)).not.toThrow();

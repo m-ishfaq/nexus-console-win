@@ -27,6 +27,10 @@ dist-ssr
 .claude
 .future-scope
 .impeccable
-PLAN.md
-.vscode
-docs
+PLAN.md.vscode
+# Project documentation is tracked (Phase 0 deliverables: audit, architecture,
+# Windows compatibility, roadmap, decisions, implementation status).
+
+
+.cargo/config.toml
+.freebuff/

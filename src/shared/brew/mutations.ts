@@ -82,6 +82,35 @@ export function useRestartService() {
   );
 }
 
+export type ElevatedServiceAction = 'start' | 'stop' | 'restart';
+
+/** Retry a start/stop/restart that Windows refused, behind one UAC prompt.
+ * Deliberately not optimistic: the service state only flips once the elevated
+ * action reports back, so a declined prompt leaves the UI untouched. */
+export function useElevatedServiceAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    // The dialog reports the outcome inline, so skip the global toast.
+    meta: { label: 'Elevating', silent: true },
+    mutationFn: ({ name, action }: { name: string; action: ElevatedServiceAction }) =>
+      ipcVoid(CMD.SERVICE_ACTION_ELEVATED, { name, action }),
+    onSettled: () => qc.invalidateQueries({ queryKey: brewKeys.services() }),
+  });
+}
+
+/** Windows-only Redis helper: SCM first, then a discovered redis-server.exe.
+ * macOS goes through the normal start/stop path and this refuses, so the button
+ * only exists where it works. */
+export function useRedisServiceAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { label: 'Redis' },
+    mutationFn: ({ action, name }: { action: 'start' | 'stop'; name: string }) =>
+      ipcVoid(CMD.REDIS_SERVICE_ACTION, { action, name }),
+    onSettled: () => qc.invalidateQueries({ queryKey: brewKeys.services() }),
+  });
+}
+
 export function useSetLinkIntent() {
   return useServiceMutation<{ name: string; linked: boolean }>('Updating', (v) =>
     ipcVoid(CMD.SET_LINK_INTENT, v),

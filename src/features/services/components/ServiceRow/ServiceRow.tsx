@@ -1,14 +1,23 @@
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { StatusChip } from '@/shared/ui/StatusChip';
 import { ServiceStatsInline } from '@/features/services/components/ServiceStatsInline';
 import { LinkChip } from '@/features/services/components/LinkChip';
 import { ServiceActions } from '@/features/services/components/ServiceActions';
 import { ServiceMenu } from '@/features/services/components/ServiceMenu';
+import { ServiceDependencies } from '@/features/services/components/ServiceDependencies';
 import { iconFor } from '@/features/services/components/ServiceCard';
 import type { ReconciledService } from '@/shared/brew';
 
-export const ServiceRow = ({ service }: { service: ReconciledService }) => {
+export const ServiceRow = ({
+  service,
+  services = [],
+}: {
+  service: ReconciledService;
+  services?: ReconciledService[];
+}) => {
   const Icon = iconFor(service.formula);
   const isRunning = service.status === 'running' || service.status === 'starting';
+  const hasConfigPath = service.plist != null;
 
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border bg-paper px-4 py-2.5 transition-colors hover:bg-list/60">
@@ -23,6 +32,12 @@ export const ServiceRow = ({ service }: { service: ReconciledService }) => {
           {service.formula}
           {service.port ? ` · :${service.port}` : ''}
         </p>
+        {hasConfigPath && (
+          <Tooltip title={'Config: ' + service.plist!}>
+            <span className="cursor-help text-xs text-fg-muted underline">config</span>
+          </Tooltip>
+        )}
+        <ServiceDependencies service={service} services={services} />
       </div>
       <StatusChip status={service.status} />
       {service.status !== 'notInstalled' && <LinkChip linkState={service.linkState} />}

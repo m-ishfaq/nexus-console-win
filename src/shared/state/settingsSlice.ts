@@ -4,6 +4,7 @@ import { MODULE_IDS, type ModuleId } from '@/shared/modules/modules.config';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type Layout = 'grid' | 'list';
 export type QuitBehavior = 'stopUnlinked' | 'keepAll';
+export type MetricIds = 'cpu' | 'memory' | 'disk' | 'processes' | 'ports' | 'services';
 
 interface SettingsState {
   theme: ThemeMode;
@@ -12,10 +13,17 @@ interface SettingsState {
   quitBehavior: QuitBehavior;
   /** User drag-reorder of service cards, by formula. Unknown/new formulas sort last. */
   cardOrder: string[];
+  /** User drag-reorder of metric cards on the Dashboard. */
+  metricOrder: MetricIds[];
   /** Which feature modules the user runs. `null` = never chosen → the first-run
    * picker decides. Validated on read (see sanitizeModules) since it comes off
    * a user-editable file. */
   enabledModules: ModuleId[] | null;
+  /** The module ids that existed when `enabledModules` was last written. A
+   * module shipped later is missing from the stored list simply because it did
+   * not exist yet — without this, it would stay invisible forever on an
+   * existing install (or, worse, look like something the user switched off). */
+  knownModules: ModuleId[] | null;
   /** Tray automation (read by the Rust scheduler from the same store file). */
   autoArchiveEnabled: boolean;
   autoArchiveCutoffDays: number;
@@ -32,7 +40,9 @@ export type PersistedSettings = Pick<
   | 'pollIntervalMs'
   | 'quitBehavior'
   | 'cardOrder'
+  | 'metricOrder'
   | 'enabledModules'
+  | 'knownModules'
   | 'autoArchiveEnabled'
   | 'autoArchiveCutoffDays'
   | 'autoVacuumEnabled'
@@ -44,7 +54,9 @@ const initialState: SettingsState = {
   pollIntervalMs: 4000,
   quitBehavior: 'stopUnlinked',
   cardOrder: [],
+  metricOrder: ['cpu', 'memory', 'disk', 'processes', 'ports', 'services'],
   enabledModules: null,
+  knownModules: null,
   autoArchiveEnabled: false,
   autoArchiveCutoffDays: 30,
   autoVacuumEnabled: false,
@@ -70,6 +82,9 @@ const settingsSlice = createSlice({
     setCardOrder(state, action: PayloadAction<string[]>) {
       state.cardOrder = action.payload;
     },
+    setMetricOrder(state, action: PayloadAction<MetricIds[]>) {
+      state.metricOrder = action.payload;
+    },
     /** At least one feature module must stay on — an app with no feature tabs is
      * a brick, so the empty state is unrepresentable in the store rather than
      * merely unreachable through the UI. Also normalizes to registry order. */
@@ -77,6 +92,7 @@ const settingsSlice = createSlice({
       const next = MODULE_IDS.filter((id) => action.payload.includes(id));
       if (next.length === 0) return;
       state.enabledModules = next;
+      state.knownModules = [...MODULE_IDS];
     },
     setAutoArchiveEnabled(state, action: PayloadAction<boolean>) {
       state.autoArchiveEnabled = action.payload;
@@ -100,6 +116,7 @@ export const {
   setPollInterval,
   setQuitBehavior,
   setCardOrder,
+  setMetricOrder,
   setEnabledModules,
   setAutoArchiveEnabled,
   setAutoArchiveCutoffDays,

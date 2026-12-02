@@ -1,12 +1,29 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 export const TABS = [
+  'dashboard',
+  'projects',
   'services',
   'doctor',
   'archiver',
+  'opencode',
   'packages',
+  'qoder',
   'ports',
+  'processes',
+  'freebuff',
   'sessions',
+  'cursor',
+  'docker',
+  'databases',
+  'chats',
+  'profiles',
+  'activity',
+  'notepad',
+  'wsl',
+  'hosts',
+  'env',
+  'startup',
   'settings',
 ] as const;
 export type Tab = (typeof TABS)[number];
@@ -15,7 +32,7 @@ interface UiState {
   activeTab: Tab;
 }
 
-const initialState: UiState = { activeTab: 'services' };
+const initialState: UiState = { activeTab: 'dashboard' };
 
 const uiSlice = createSlice({
   name: 'ui',

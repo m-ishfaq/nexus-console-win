@@ -1,12 +1,30 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import type { DialogProps } from './Dialog.types';
 
-export const Dialog = ({ open, onOpenChange, title, description, children }: DialogProps) => (
+export const Dialog = ({
+  open,
+  onOpenChange,
+  title,
+  description,
+  wide,
+  size,
+  children,
+}: DialogProps) => (
   <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
     <RadixDialog.Portal>
       <RadixDialog.Overlay className="nx-fade fixed inset-0 z-[var(--z-backdrop)] bg-black/40" />
-      <RadixDialog.Content className="nx-dialog fixed inset-x-0 top-[12vh] z-[var(--z-modal)] mx-auto flex max-h-[76vh] w-[min(32rem,92vw)] flex-col rounded-xl border border-border bg-paper p-5 focus:outline-none">
+      <RadixDialog.Content
+        className={cn(
+          'nx-dialog fixed inset-x-0 top-[12vh] z-[var(--z-modal)] mx-auto flex max-h-[76vh] flex-col rounded-xl border border-border bg-paper p-5 focus:outline-none',
+          size === 'xl'
+            ? 'top-[5vh] h-[min(48rem,88vh)] w-[min(80rem,96vw)]'
+            : (size ?? (wide ? 'lg' : 'md')) === 'lg'
+              ? 'w-[min(52rem,94vw)]'
+              : 'w-[min(32rem,92vw)]',
+        )}
+      >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <RadixDialog.Title className="text-base font-semibold text-fg">

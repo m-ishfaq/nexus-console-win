@@ -1,10 +1,25 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
-import { MODULES, isModuleAvailable, useClaudeInstalled, type ModuleId } from '@/shared/modules';
+import {
+  MODULES,
+  isModuleAvailable,
+  useModuleAvailabilityDeps,
+  type ModuleId,
+  type ModuleRequirement,
+} from '@/shared/modules';
 import { cn } from '@/shared/lib/cn';
 import type { FeaturePickerProps } from './FeaturePicker.types';
 
 const MIN_MESSAGE = 'Keep at least one feature on.';
+
+/** What the user would have to install, in words they recognise. */
+const REQUIRED_TOOL: Record<ModuleRequirement, string> = {
+  claude: 'Claude Code',
+  opencode: 'OpenCode',
+  qoder: 'Qoder',
+  freebuff: 'Freebuff',
+  cursor: 'Cursor',
+};
 
 /** The module cards — shared by the first-run screen and Settings → Features, so
  * the two surfaces can never drift apart.
@@ -17,7 +32,7 @@ const MIN_MESSAGE = 'Keep at least one feature on.';
  * last feature is refused with an inline line instead of silently doing nothing
  * (the reducer refuses it too — this is the explanation, not the guard). */
 export const FeaturePicker = ({ value, onChange }: FeaturePickerProps) => {
-  const claudeInstalled = useClaudeInstalled();
+  const deps = useModuleAvailabilityDeps();
   const [blocked, setBlocked] = useState(false);
 
   const toggle = (id: ModuleId) => {
@@ -32,9 +47,11 @@ export const FeaturePicker = ({ value, onChange }: FeaturePickerProps) => {
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {MODULES.map((m) => {
-          const available = isModuleAvailable(m.id, { claudeInstalled });
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {/* Modules hidden from the sidebar are still real modules, but offering
+            a toggle for something the nav never shows is noise. */}
+        {MODULES.filter((m) => !m.hiddenFromNav).map((m) => {
+          const available = isModuleAvailable(m.id, deps);
           const checked = value.includes(m.id) && available;
           const Icon = m.icon;
           return (
@@ -83,10 +100,10 @@ export const FeaturePicker = ({ value, onChange }: FeaturePickerProps) => {
                   </span>
                 </span>
 
-                <span className="border-t border-border pt-2.5 text-xs text-fg-subtle">
+                <span className="mt-auto border-t border-border pt-2.5 text-xs leading-relaxed text-fg-subtle">
                   {available
                     ? (m.background ?? 'Nothing runs in the background.')
-                    : 'Claude Code not found on this Mac.'}
+                    : `${REQUIRED_TOOL[m.requires ?? 'claude']} was not found on this machine.`}
                 </span>
               </span>
             </label>

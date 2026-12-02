@@ -1,3 +1,5 @@
+// macOS-only internals still compiled on Windows to keep the command surface stable.
+#![cfg_attr(windows, allow(dead_code))]
 /// Extract the log file (StandardOutPath) from a homebrew `homebrew.mxcl.*.plist`.
 /// Minimal string scan — no XML dep. Returns None if the key isn't present.
 pub fn log_path_from_plist(plist: &str) -> Option<String> {

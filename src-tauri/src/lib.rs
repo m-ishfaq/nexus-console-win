@@ -5,6 +5,8 @@ mod commands;
 mod context;
 mod doctor;
 mod error;
+mod platform;
+mod project;
 mod pty;
 mod quit;
 mod session;
@@ -47,11 +49,31 @@ pub fn run() {
             app.manage(context::BrewVersion::default());
             app.manage(brew::BrewLock::default());
             app.manage(commands::services::ServicesCache::default());
+            #[cfg(windows)]
+            app.manage(platform::windows::supervisor::ProjectSupervisor::default());
+            app.manage(commands::profiles::ProfileServiceLedger::default());
+            app.manage(commands::profiles::ProfileWindowLedger::default());
+            app.manage(tray::TrayState::default());
             app.manage(pty::PtyManager::default());
             app.manage(session::SessionServices::default());
             tray::build_tray(app.handle())?;
+            // Profiles the user marked `autoStart`. Delayed so the window paints
+            // first; started once per launch, never confirmed, never on a reload.
+            {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = tauri::async_runtime::spawn_blocking(|| {
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                    })
+                    .await;
+                    commands::profiles::start_auto_profiles(handle).await;
+                });
+            }
             // Doctor tray automation (opt-in via Archiver settings): daily
             // auto-archive + VACUUM-when-VSCode-closes. Daemon thread, 5-min tick.
+            // macOS-only for now: its VSCode half shells out to ps/kill/lsof, which
+            // have no Windows implementation yet (Phase 5).
+            #[cfg(not(windows))]
             doctor::scheduler::start(app.handle().clone());
             // brew --version costs 100-500ms — resolve it off the startup path so
             // it never blocks first paint. Consumers render "v—" until it lands.
@@ -76,6 +98,7 @@ pub fn run() {
             commands::confirm_bulk,
             commands::trust_tap,
             commands::context::get_app_context,
+            commands::system::get_system_metrics,
             commands::doctor::doctor_scan,
             commands::doctor::doctor_deep_scan,
             commands::doctor::doctor_cancel_deep_scan,
@@ -85,6 +108,7 @@ pub fn run() {
             commands::archiver::claude_installed,
             commands::archiver::claude_projects,
             commands::archiver::claude_sessions,
+            commands::archiver::claude_chat,
             commands::archiver::claude_archive,
             commands::archiver::claude_archive_files,
             commands::archiver::claude_archived,
@@ -93,19 +117,89 @@ pub fn run() {
             commands::archiver::claude_delete_live,
             commands::archiver::claude_settings,
             commands::archiver::claude_set_retention,
+            commands::opencode::opencode_installed,
+            commands::runtime::runtime_list,
+            commands::chats::chat_index,
+            commands::chats::chat_transcript,
+            commands::database::database_list,
+            commands::database::database_inspect,
+            commands::database::database_sqlite_rows,
+            commands::database::database_sqlite_exec,
+            commands::database::database_sqlite_schema,
+            commands::database::database_sqlite_overview,
+            commands::database_servers::database_servers,
+            commands::database_servers::database_server_tables,
+            commands::database_servers::database_server_rows,
+            commands::database_servers::database_server_exec,
+            commands::database_servers::database_server_schema,
+            commands::database_servers::database_server_overview,
+            commands::database_transfer::database_export_sqlite,
+            commands::database_transfer::database_export_server,
+            commands::database_transfer::database_import_sqlite,
+            commands::database_transfer::database_import_server,
+            commands::docker::docker_status,
+            commands::docker::docker_start_engine,
+            commands::docker::docker_containers,
+            commands::docker::docker_start_container,
+            commands::docker::docker_stop_container,
+            commands::opencode::opencode_version,
+            commands::opencode::opencode_projects,
+            commands::opencode::opencode_sessions,
+            commands::opencode::opencode_messages,
+            commands::system::open_external_url,
+            commands::tool_report::tool_report,
+            commands::activity::activity_list,
+            commands::activity::activity_clear,
+            commands::config::config_backup,
+            commands::config::config_backups,
+            commands::config::config_restore,
+            commands::database_connections::database_connections,
+            commands::database_connections::database_connection_save,
+            commands::database_connections::database_connection_delete,
+            commands::database_connections::database_connection_test,
+            commands::database_connections::database_connection_databases,
+            commands::database_connections::database_connection_tables,
+            commands::database_connections::database_connection_rows,
+            commands::profiles::profiles_list,
+            commands::profiles::profiles_create,
+            commands::profiles::profiles_update,
+            commands::profiles::profiles_stop_preview,
+            commands::projects::open_project_in_terminal,
+            commands::projects::git_status,
+            commands::project_logs::project_log_reveal,
+            commands::project_logs::project_log_export,
+            commands::profiles::profiles_delete,
+            commands::profiles::profiles_start,
+            commands::profiles::profiles_stop,
+            commands::qoder::qoder_installed,
+            commands::freebuff::freebuff_installed,
+            commands::cursor::cursor_installed,
             commands::vscode::vscode_cleanup_orphans,
             commands::vscode::vscode_vacuum,
             commands::services::list_services,
             commands::services::start_service,
             commands::services::stop_service,
             commands::services::restart_service,
+            commands::services::service_action_elevated,
+            commands::services::redis_service_action,
             commands::services::set_link_intent,
             commands::services::install_formula,
             commands::services::search_formulae,
             commands::services::formula_versions,
             commands::services::uninstall_formula,
+            commands::projects::detect_project,
+            commands::projects::pick_project_folder,
+            commands::projects::open_project_url,
+            commands::projects::open_project_in_editor,
+            commands::projects::launch_project,
+            commands::projects::stop_project,
+            commands::projects::list_project_runs,
+            commands::projects::project_output,
             commands::ports::list_ports,
+            commands::projects::check_port_conflicts,
             commands::ports::kill_process,
+            commands::processes::list_processes,
+            commands::processes::end_process,
             commands::packages::list_packages,
             commands::packages::packages_outdated,
             commands::packages::package_dependents,
@@ -113,6 +207,24 @@ pub fn run() {
             commands::packages::upgrade_all,
             commands::packages::package_info,
             commands::packages::update_homebrew,
+            commands::notepad::notepad_open,
+            commands::notepad::notepad_save,
+            commands::notepad::notepad_pick_file,
+            commands::notepad::notepad_pick_files,
+            commands::notepad::notepad_pick_save_path,
+            commands::notepad::notepad_open_external,
+            commands::wsl::wsl_status,
+            commands::wsl::wsl_start_distro,
+            commands::wsl::wsl_terminate_distro,
+            commands::wsl::wsl_shutdown,
+            commands::hosts::hosts_read,
+            commands::hosts::hosts_save,
+            commands::env::env_list,
+            commands::env::env_set,
+            commands::env::env_delete,
+            commands::env::env_path_set,
+            commands::startup::startup_list,
+            commands::startup::startup_set_enabled,
             pty::pty_open,
             pty::pty_write,
             pty::pty_resize,
@@ -125,6 +237,11 @@ pub fn run() {
         .run(|app, event| {
             // On real quit: kill PTYs + stop explicitly-unlinked running services.
             if let tauri::RunEvent::ExitRequested { .. } = event {
+                // Nothing we started may outlive the window: PTYs and supervised
+                // project trees are killed here (jobs also carry KILL_ON_JOB_CLOSE).
+                #[cfg(windows)]
+                app.state::<platform::windows::supervisor::ProjectSupervisor>()
+                    .shutdown();
                 app.state::<pty::PtyManager>().kill_all();
                 quit::stop_session_services(app);
             }

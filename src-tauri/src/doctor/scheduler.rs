@@ -1,3 +1,5 @@
+// macOS-only internals still compiled on Windows to keep the command surface stable.
+#![cfg_attr(windows, allow(dead_code))]
 // Tray automation (Phase 3): while the app sits in the tray it
 //   1. auto-archives old Claude chats daily (opt-in), and
 //   2. VACUUMs bloated state.vscdb files whenever VSCode is closed (opt-in) —

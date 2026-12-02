@@ -1,21 +1,28 @@
-import { CircleCheck, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Beer, CircleCheck, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useAppContext } from '@/shared/tauri';
 import { Spinner } from '@/shared/ui/Spinner';
 import { Button } from '@/shared/ui/Button';
 import { cn } from '@/shared/lib/cn';
 import { useUpdateHomebrew } from '@/features/settings/api/useUpdateHomebrew';
+import { SettingsSection } from '@/features/settings/components/SettingsSection';
 
+/** Homebrew's state on this machine. Windows has no Homebrew — packages there
+ * come from winget — so a "not detected" warning about a tool that cannot exist
+ * is noise: the card only appears on Windows when Homebrew really is installed. */
 export const HomebrewStatusCard = () => {
   const { data, isPending } = useAppContext();
   const update = useUpdateHomebrew();
 
   const detected = Boolean(data?.brewPrefix);
+  if (data?.platform === 'windows' && !detected) return null;
 
   return (
-    <section className="rounded-xl border border-border bg-paper p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold text-fg">Homebrew</h2>
-        {detected && (
+    <SettingsSection
+      icon={Beer}
+      title="Homebrew"
+      description="The package manager behind the Services and Packages tabs on macOS."
+      action={
+        detected ? (
           <Button
             variant="secondary"
             size="sm"
@@ -25,16 +32,14 @@ export const HomebrewStatusCard = () => {
             <RefreshCw className={cn('h-4 w-4', update.isPending && 'animate-spin')} />
             Update Homebrew
           </Button>
-        )}
-      </div>
-
+        ) : undefined
+      }
+    >
       {isPending ? (
-        <div className="mt-3">
-          <Spinner />
-        </div>
+        <Spinner />
       ) : (
         <>
-          <div className="mt-3 flex items-center gap-2">
+          <div className="flex items-center gap-2">
             {detected ? (
               <CircleCheck className="h-4 w-4 text-running" />
             ) : (
@@ -55,8 +60,14 @@ export const HomebrewStatusCard = () => {
               </dd>
             </dl>
           )}
+
+          {!detected && (
+            <p className="mt-3 text-xs text-fg-muted">
+              Install Homebrew and restart Nexus to manage formulae from this app.
+            </p>
+          )}
         </>
       )}
-    </section>
+    </SettingsSection>
   );
 };

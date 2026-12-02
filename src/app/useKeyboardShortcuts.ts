@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useVisibleTabs } from '@/shared/modules';
-import { useAppDispatch } from '@/shared/state/hooks';
+import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setActiveTab } from '@/shared/state/uiSlice';
+import { setDrawerOpen, toggleMaximized } from '@/shared/state/terminalsSlice';
 
 /** Global macOS-style shortcuts: Cmd+1..N switch tabs in sidebar order, Cmd+,
  * opens Settings (the standard "Preferences" shortcut), Cmd+F focuses the active
@@ -17,9 +18,26 @@ export function useKeyboardShortcuts(): void {
   // every render (the hook returns a fresh array each time).
   const tabsRef = useRef(visibleTabs);
   tabsRef.current = visibleTabs;
+  // Both read through the ref so the listener stays subscribed exactly once.
+  const drawerOpen = useAppSelector((s) => s.terminals.drawerOpen);
+  const terminalCount = useAppSelector((s) => s.terminals.sessions.length);
+  const terminalRef = useRef({ drawerOpen, hasSessions: terminalCount > 0 });
+  terminalRef.current = { drawerOpen, hasSessions: terminalCount > 0 };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Windows parity: Ctrl+` toggles the terminal, Ctrl+Shift+` maximizes it.
+      // Skipped while typing, so a shell or Notepad never loses a keystroke.
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === '`') {
+        const target = e.target as HTMLElement | null;
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+        e.preventDefault();
+        const terminal = terminalRef.current;
+        if (!terminal.hasSessions) return;
+        if (e.shiftKey) dispatch(toggleMaximized());
+        else dispatch(setDrawerOpen(!terminal.drawerOpen));
+        return;
+      }
       if (!e.metaKey || e.altKey || e.ctrlKey) return;
 
       const tabs = tabsRef.current;

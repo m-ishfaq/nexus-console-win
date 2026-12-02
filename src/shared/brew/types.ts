@@ -17,4 +17,6 @@ export interface ReconciledService {
   port: number | null;
   healthy: boolean | null;
   plist: string | null;
+  /** Services this one depends on (real SCM metadata on Windows); null = unknown. */
+  dependsOn: string[] | null;
 }

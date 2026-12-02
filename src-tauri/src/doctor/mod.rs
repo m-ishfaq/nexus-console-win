@@ -12,6 +12,7 @@ pub mod scheduler;
 pub mod system;
 pub mod vscode;
 pub mod windows;
+pub mod windows_deep;
 
 use serde::{Deserialize, Serialize};
 
@@ -104,12 +105,21 @@ pub const REGISTRY: &[Probe] = &[
     vscode::ORPHANS,
     vscode::DB_BLOAT,
     vscode::EXTENSION_AUDIT,
+    vscode::CLI_PATH,
     ollama::OLLAMA_MODELS,
     browser::PROCESSES,
     browser::AUDIO_BLOCKER,
     browser::STORAGE,
     browser::EXTENSIONS,
-    windows::BATTERY_SAVER,
+    windows::MEMORY_PRESSURE,
+    windows::POWER_PLAN,
+    windows::STARTUP_LOAD,
+    windows::PENDING_REBOOT,
+    windows::DEFENDER,
+    windows::DEVELOPER_MODE,
+    windows::LONG_PATHS,
+    windows::FAST_STARTUP,
+    windows::DISK_HEALTH,
 ];
 
 /// A probe that can't read its source reports that honestly instead of
@@ -155,8 +165,8 @@ mod tests {
             Scope::Disk,
             Scope::Startup,
         ];
-        // The Windows stub is registered but filtered on macOS.
-        assert_eq!(REGISTRY.len(), 15);
+        // The Windows probes are registered but filtered on macOS.
+        assert_eq!(REGISTRY.len(), 18);
         assert_eq!(probes_for(&all).len(), 14);
         assert_eq!(probes_for(&[Scope::Browser]).len(), 4);
         assert_eq!(probes_for(&[Scope::Vscode]).len(), 3);

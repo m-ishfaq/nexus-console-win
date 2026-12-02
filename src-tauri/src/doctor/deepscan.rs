@@ -57,6 +57,7 @@ pub const REGISTRY: &[Probe] = &[NODE_MODULES_SWEEP, DEV_CACHES];
 pub fn probes() -> Vec<&'static Probe> {
     REGISTRY
         .iter()
+        .chain(super::windows_deep::probes().iter().copied())
         .filter(|p| p.platforms.contains(&Platform::current()))
         .filter(|p| (p.available)())
         .collect()

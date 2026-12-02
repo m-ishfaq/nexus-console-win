@@ -1,0 +1,22 @@
+Name                                                           Id                                                                                    Version             Available       Source
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+3D Viewer                                                      MSIX\Microsoft.Microsoft3DViewer_1.0.125.0_x64__8wekyb3d8bbwe                         1.0.125.0                           
+7-Zip 22.00 (x64)                                              7zip.7zip                                                                             22.00               26.06           winget
+Adobe Acrobat                                                  MSIX\AdobeAcrobatDCCoreApp_26.1.0.0_x64__pc75e8sa7ep4e                                26.1.0.0                            
+Adobe Express Photos                                           Adobe.ExpressPhotos                                                                   5.0.31.0            6.6.2           winget
+Android Studio                                                 ARP\Machine\X64\Android Studio                                                        2026.1                              
+App Installer                                                  Microsoft.AppInstaller                                                                1.29.380.0                          winget
+AV1 Video Extension                                            MSIX\Microsoft.AV1VideoExtension_2.0.35.0_x64__8wekyb3d8bbwe                          2.0.35.0                            
+AVC Encoder Video Extension                                    MSIX\Microsoft.AVCEncoderVideoExtension_1.1.57.0_x64__8wekyb3d8bbwe                   1.1.57.0                            
+Bonjour                                                        Apple.Bonjour                                                                         3.1.0.1                             winget
+Chrome Remote Desktop Host                                     Google.ChromeRemoteDesktopHost                                                        157.0.8103.41                       winget
+Composer - PHP Dependency Manager                              ARP\Machine\X86\{7315AF68-E777-496A-A6A2-4763A98ED35A}_is1                            Unknown                             
+Copilot                                                        ARP\Machine\X86\Microsoft Copilot                                                     158.0.4370.33                       
+Copilot                                                        Microsoft.365Copilot                                                                  158.0.4370.33                       winget
+Dell ControlVault Host Components Installer 64 bit             ARP\Machine\X64\{0C642DDD-65AD-4408-BE4A-5ED6CB441893}                                4.12.5.8                            
+Dell Free Fall Data Protection                                 MSIX\STMicroelectronicsMEMS.DellFreeFallDataProtection_1.0.27.0_x64__rp6h1c31mfy1y    1.0.27.0                            
+Dell SupportAssist OS Recovery Plugin for Dell Update          ARP\Machine\X86\{b3c36809-8826-491b-9611-e5a1808c1633}                                5.5.16.2                            
+Dell Touchpad                                                  ARP\Machine\X64\{9F72EF8B-AEC9-4CA5-B483-143980AFD6FD}                                10.3201.101.216                     
+DirectX                                                        Microsoft.DirectX                                                                     9.29.1974.0                         winget
+DirectX                                                        Microsoft.DirectX                                                                     9.29.1974.0                         winget
+Docker Desktop                                                 Docker.DockerDesktop                                                                  4.85.0              4.100.1         winget

@@ -1,6 +1,9 @@
 use crate::error::{AppError, AppResult};
-use crate::util::{lsof, ps};
 use std::collections::HashSet;
+
+#[cfg(not(windows))]
+use crate::util::{lsof, ps};
+#[cfg(not(windows))]
 use std::process::Command;
 
 /// One listening port + its owning process, enriched with cpu/mem.
@@ -12,20 +15,51 @@ pub struct PortDto {
     pub user: String,
     pub port: u16,
     pub proto: String,
+    /// Local bind address — null on platforms that don't report it.
+    pub address: Option<String>,
     pub cpu: Option<f64>,
     pub memory_bytes: Option<u64>,
 }
 
-/// `async` + `spawn_blocking` so the lsof/ps shell-outs run OFF the main thread —
-/// a plain sync command would block the UI thread on every poll (jank on tab switch).
+/// `async` + `spawn_blocking` so the OS query runs OFF the main thread — a sync
+/// command would block the UI thread on every poll (jank on tab switch).
 #[tauri::command]
 pub async fn list_ports(listening_only: bool) -> AppResult<Vec<PortDto>> {
-    tauri::async_runtime::spawn_blocking(move || collect_ports(listening_only))
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let rows = crate::platform::windows::ports::list(listening_only)?;
+            // Merge duplicate rows of the same (pid, port) — one row per socket pair.
+            let mut seen = HashSet::new();
+            Ok(rows
+                .into_iter()
+                .filter(|r| seen.insert((r.pid, r.port)))
+                .map(|r| PortDto {
+                    pid: r.pid,
+                    command: r.command,
+                    user: r.user,
+                    port: r.port,
+                    proto: r.proto,
+                    address: r.address,
+                    cpu: r.cpu,
+                    memory_bytes: r.memory_bytes,
+                })
+                .collect())
+        })
         .await
-        .map_err(|e| AppError::Shell(format!("lsof task failed: {e}")))?
+        .map_err(|e| AppError::Shell(format!("port task failed: {e}")))?
+    }
+
+    #[cfg(not(windows))]
+    {
+        tauri::async_runtime::spawn_blocking(move || collect_ports(listening_only))
+            .await
+            .map_err(|e| AppError::Shell(format!("lsof task failed: {e}")))?
+    }
 }
 
 /// Testable core (blocking). Never call directly from a sync command — it shells out.
+#[cfg(not(windows))]
 fn collect_ports(listening_only: bool) -> AppResult<Vec<PortDto>> {
     let mut rows = lsof::parse_lsof_fields(&run_lsof(listening_only));
 
@@ -57,6 +91,9 @@ fn collect_ports(listening_only: bool) -> AppResult<Vec<PortDto>> {
                 user: r.user,
                 port: r.port,
                 proto: r.proto,
+                // lsof's name column carries the address, but it isn't parsed
+                // separately today — report null rather than invent one.
+                address: None,
             }
         })
         .collect())
@@ -68,6 +105,26 @@ fn collect_ports(listening_only: bool) -> AppResult<Vec<PortDto>> {
 // blocking macOS auth dialog) doesn't stall the main-thread event loop.
 #[tauri::command]
 pub async fn kill_process(pid: u32, force: bool, sudo: bool) -> AppResult<()> {
+    #[cfg(windows)]
+    {
+        // Elevation for protected processes is a later phase; the guard rails
+        // (pid < 2, self) live in the platform implementation.
+        let _ = sudo;
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::platform::windows::processes::kill(pid, force)
+        })
+        .await
+        .map_err(|e| AppError::Shell(format!("kill task failed: {e}")))?
+    }
+
+    #[cfg(not(windows))]
+    {
+        kill_process_unix(pid, force, sudo)
+    }
+}
+
+#[cfg(not(windows))]
+fn kill_process_unix(pid: u32, force: bool, sudo: bool) -> AppResult<()> {
     if pid < 2 {
         return Err(AppError::Forbidden("refusing to signal pid < 2".into()));
     }
@@ -111,6 +168,7 @@ pub async fn kill_process(pid: u32, force: bool, sudo: bool) -> AppResult<()> {
     }
 }
 
+#[cfg(not(windows))]
 fn run_lsof(listening_only: bool) -> String {
     let mut args = vec!["-nP", "-iTCP", "-FpcLtn"];
     if listening_only {
@@ -123,6 +181,7 @@ fn run_lsof(listening_only: bool) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(not(windows))]
 fn run_ps(ids: &[String]) -> String {
     Command::new("ps")
         .args(["-o", "pid=,%cpu=,rss=,etime=", "-p", &ids.join(",")])
@@ -131,7 +190,7 @@ fn run_ps(ids: &[String]) -> String {
         .unwrap_or_default()
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
 

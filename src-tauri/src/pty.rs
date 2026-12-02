@@ -1,9 +1,12 @@
 use crate::context::AppContext;
 use crate::error::{AppError, AppResult};
-use crate::util::{plist, validate};
+#[cfg(unix)]
+use crate::util::plist;
+use crate::util::validate;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::collections::HashMap;
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::io::RawFd;
 use std::sync::Mutex;
 use tauri::ipc::Channel;
@@ -15,7 +18,13 @@ const MAX_BATCH: usize = 32 * 1024;
 
 /// Zero-timeout poll: is more PTY output already buffered? Zero timeout means
 /// coalescing never ADDS latency — a lone keystroke echo flushes immediately.
-fn readable_now(fd: RawFd) -> bool {
+///
+/// Windows has no fd/poll equivalent through `portable-pty`; ConPTY data is read
+/// with a normal blocking read and flushed per read. Correctness is identical,
+/// we just don't get the extra batching on very chatty output.
+#[cfg(unix)]
+fn readable_now(fd: Option<RawFd>) -> bool {
+    let Some(fd) = fd else { return false };
     let mut p = libc::pollfd {
         fd,
         events: libc::POLLIN,
@@ -24,6 +33,11 @@ fn readable_now(fd: RawFd) -> bool {
     // SAFETY: poll(2) on one fd with zero timeout; no memory handed to the kernel
     // beyond the pollfd on our stack.
     unsafe { libc::poll(&mut p, 1, 0) > 0 && (p.revents & libc::POLLIN) != 0 }
+}
+
+#[cfg(not(unix))]
+fn readable_now(_fd: Option<()>) -> bool {
+    false
 }
 
 /// Take the largest valid-UTF-8 prefix out of `acc`, holding back an incomplete
@@ -123,7 +137,11 @@ impl PtyManager {
         // drained (zero-timeout poll) up to MAX_BATCH and flushed as one event —
         // a fast producer (`yes`, big logs) floods neither IPC nor xterm, while
         // interactive echo still flushes per read with no added latency.
-        let master_fd = pair.master.as_raw_fd();
+        // Coalescing needs a pollable master fd, which only exists on Unix.
+        #[cfg(unix)]
+        let master_fd: Option<RawFd> = Some(pair.master.as_raw_fd());
+        #[cfg(not(unix))]
+        let master_fd: Option<()> = None;
         std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
             let mut acc: Vec<u8> = Vec::with_capacity(8192);
@@ -132,7 +150,7 @@ impl PtyManager {
                     Ok(0) => break,
                     Ok(n) => {
                         acc.extend_from_slice(&buf[..n]);
-                        while acc.len() < MAX_BATCH && master_fd.is_some_and(readable_now) {
+                        while acc.len() < MAX_BATCH && readable_now(master_fd) {
                             match reader.read(&mut buf) {
                                 Ok(n2) if n2 > 0 => acc.extend_from_slice(&buf[..n2]),
                                 _ => break,
@@ -212,6 +230,7 @@ impl PtyManager {
 
 /// PTY children are session/group leaders, so signal the whole process group —
 /// this also kills anything launched inside the shell (node, docker, …).
+#[cfg(unix)]
 fn kill_group(child: &mut Box<dyn Child + Send + Sync>) {
     if let Some(pid) = child.process_id() {
         // Negative pid = process group. SAFETY: kill(2) with a constant signal.
@@ -219,6 +238,13 @@ fn kill_group(child: &mut Box<dyn Child + Send + Sync>) {
             libc::kill(-(pid as i32), libc::SIGHUP);
         }
     }
+    let _ = child.kill();
+}
+
+/// ConPTY's child handle terminates the attached console session, including
+/// processes started inside it.
+#[cfg(not(unix))]
+fn kill_group(child: &mut Box<dyn Child + Send + Sync>) {
     let _ = child.kill();
 }
 
@@ -231,6 +257,31 @@ fn lock(
 
 /// Server-side allowlist — JS passes a formula + kind, never a program. Resolves
 /// the client binary (or a login shell) / the `tail -f` log command.
+///
+/// Windows: the frontend has no per-service client/log mapping yet, so a terminal
+/// always opens the user's shell (PowerShell 7 when installed, else Windows
+/// PowerShell). The formula is still validated so the same contract holds.
+#[cfg(windows)]
+fn resolve_command(
+    formula: &str,
+    _kind: &str,
+    _ctx: &AppContext,
+) -> AppResult<(String, Vec<String>)> {
+    // A distro session is the one case where the formula names a shell target.
+    if let Some(distro) = formula.strip_prefix("wsl:") {
+        return crate::platform::windows::wsl::terminal_command(distro);
+    }
+    validate::validate_formula(formula)?;
+    // A bare shell is what an interactive session needs: ConPTY IS the console,
+    // so PowerShell starts at its prompt. `-NonInteractive` would make RawUI
+    // unavailable and `-Command` would run one statement instead of a session —
+    // together they produced a terminal where typing did nothing.
+    let shell = crate::platform::windows::ps::shell();
+    let args = vec![String::from("-NoLogo")];
+    Ok((shell, args))
+}
+
+#[cfg(unix)]
 fn resolve_command(
     formula: &str,
     kind: &str,
@@ -330,6 +381,85 @@ mod tests {
         let mut acc = b"a\xFFb".to_vec();
         assert_eq!(take_utf8(&mut acc), "a\u{FFFD}b");
         assert!(acc.is_empty());
+    }
+
+    /// The Windows terminal must give a usable interactive session: type a
+    /// command, get its output. Runs against the real shell this machine has.
+    #[cfg(windows)]
+    #[test]
+    fn windows_terminal_accepts_a_command() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let ctx = AppContext {
+            platform: "windows".into(),
+            arch: "x86_64".into(),
+            brew_prefix: None,
+            brew_bin: None,
+            brew_version: None,
+        };
+        let (program, args) = resolve_command("xampp-mysql", "cli", &ctx).unwrap();
+
+        let pair = native_pty_system()
+            .openpty(PtySize {
+                rows: 24,
+                cols: 100,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
+        let mut cmd = CommandBuilder::new(&program);
+        cmd.args(&args);
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        writer.write_all(b"Write-Output pty-ok\r\n").unwrap();
+        writer.flush().unwrap();
+
+        let (tx, rx) = mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut seen = String::new();
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+                // PowerShell asks the terminal for its cursor position (DSR)
+                // before drawing a prompt. xterm.js answers it; a bare pipe
+                // doesn't, and the shell then waits forever.
+                if seen.contains("\u{1b}[6n") {
+                    seen = seen.replace("\u{1b}[6n", "");
+                    let _ = writer.write_all(b"\x1b[1;1R");
+                    let _ = writer.flush();
+                }
+                if tx.send(seen.clone()).is_err() {
+                    break;
+                }
+            }
+        });
+
+        let mut all = String::new();
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while std::time::Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(500)) {
+                Ok(text) => {
+                    all = text;
+                    if all.contains("pty-ok") {
+                        break;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        let _ = child.kill();
+        assert!(
+            all.contains("pty-ok"),
+            "terminal produced no echo; captured: {all:?}"
+        );
     }
 
     // Proof that portable-pty spawns + streams on this machine. Ignored in CI.

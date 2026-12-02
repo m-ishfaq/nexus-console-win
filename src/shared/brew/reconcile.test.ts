@@ -12,6 +12,7 @@ const dto = (over: Partial<ServiceDto>): ServiceDto => ({
   port: 6379,
   healthy: true,
   plist: null,
+  dependsOn: null,
   ...over,
 });
 

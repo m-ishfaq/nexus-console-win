@@ -14,7 +14,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const MACOS: &[Platform] = &[Platform::MacOs];
+/// The probes that only stat files work identically on both platforms; only the
+/// "is VSCode holding this open" question needs an OS-specific answer.
+const BOTH: &[Platform] = &[Platform::MacOs, Platform::Windows];
+const WINDOWS: &[Platform] = &[Platform::Windows];
 
 fn available() -> bool {
     paths::vscode_user_dir().is_some_and(|d| d.is_dir())
@@ -23,7 +26,7 @@ fn available() -> bool {
 pub const ORPHANS: Probe = Probe {
     id: "vscode_orphans",
     scope: Scope::Vscode,
-    platforms: MACOS,
+    platforms: BOTH,
     available,
     run: run_orphans,
 };
@@ -31,7 +34,7 @@ pub const ORPHANS: Probe = Probe {
 pub const DB_BLOAT: Probe = Probe {
     id: "state_db_bloat",
     scope: Scope::Vscode,
-    platforms: MACOS,
+    platforms: BOTH,
     available,
     run: run_db_bloat,
 };
@@ -50,7 +53,33 @@ fn folder_from_workspace_json(raw: &str) -> Option<PathBuf> {
     let v: serde_json::Value = serde_json::from_str(raw).ok()?;
     let uri = v.get("folder")?.as_str()?;
     let path = uri.strip_prefix("file://")?;
-    Some(PathBuf::from(percent_decode(path)))
+    let decoded = percent_decode(path);
+    // `file:///C:/x` decodes to `/C:/x`, which is not a Windows path. Only a
+    // drive-letter form is unwrapped — POSIX `/Volumes/...` keeps its slash.
+    let path = match decoded.strip_prefix('/') {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_string(),
+        _ => decoded,
+    };
+    Some(PathBuf::from(path))
+}
+
+/// True when the folder's volume simply is not mounted right now (an unplugged
+/// drive, an unmounted `/Volumes` mount). Such a cache is not orphaned — it may
+/// come back — so it is never counted or deleted.
+fn folder_is_offline(folder: &Path) -> bool {
+    if cfg!(windows) {
+        let mut components = folder.components();
+        if let Some(std::path::Component::Prefix(prefix)) = components.next() {
+            if let Some(drive) = prefix.as_os_str().to_str() {
+                if drive.ends_with(':') {
+                    return !Path::new(&format!("{drive}\\")).exists();
+                }
+            }
+        }
+        false
+    } else {
+        folder.starts_with("/Volumes") && !folder.exists()
+    }
 }
 
 /// Just enough percent-decoding for file:// URIs (%20 etc.).
@@ -88,7 +117,7 @@ fn scan_orphans() -> Option<OrphanScan> {
             continue;
         };
         // External volumes may just be unplugged — never treat as orphaned.
-        if folder.starts_with("/Volumes") || folder.exists() {
+        if folder_is_offline(&folder) || folder.exists() {
             continue;
         }
         bytes += dir_size(&dir);
@@ -319,6 +348,7 @@ const QUIT_POLL: Duration = Duration::from_millis(300);
 /// Matched on the *executable path* from `ps`, not `pgrep -f`: pgrep can't
 /// read the main `Contents/MacOS/Code` process's argv on macOS, so it misses
 /// the one process that actually matters.
+#[cfg(not(windows))]
 fn vscode_pids() -> Vec<String> {
     let Ok(out) = std::process::Command::new("ps")
         .args(["-axo", "pid=,comm="])
@@ -329,7 +359,29 @@ fn vscode_pids() -> Vec<String> {
     parse_vscode_pids(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// Windows: every process whose executable lives under the VSCode install
+/// (main window plus extension-host/renderer helpers), read from the same
+/// `Get-CimInstance Win32_Process` listing the Processes tab uses.
+#[cfg(windows)]
+fn vscode_pids() -> Vec<String> {
+    crate::platform::windows::processes::list()
+        .map(|processes| {
+            processes
+                .into_iter()
+                .filter(|process| {
+                    process
+                        .exe_path
+                        .as_deref()
+                        .is_some_and(|path| path.to_lowercase().contains("microsoft vs code"))
+                })
+                .map(|process| process.pid.to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `ps -axo pid=,comm=` lines → pids of VSCode-bundle processes.
+#[cfg(not(windows))]
 fn parse_vscode_pids(ps_out: &str) -> Vec<String> {
     ps_out
         .lines()
@@ -338,6 +390,7 @@ fn parse_vscode_pids(ps_out: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg(not(windows))]
 fn signal_pids(sig: &str, pids: &[String]) {
     if !pids.is_empty() {
         let _ = std::process::Command::new("kill")
@@ -365,12 +418,38 @@ fn wait_released(timeout: Duration) -> bool {
 /// hot-exit backups; SIGKILL only for whatever ignores that — a modal
 /// "save your changes?" sheet must not be able to veto this, which is the
 /// whole point of the user having confirmed a *force* quit.
+#[cfg(not(windows))]
 pub fn force_quit_vscode() -> AppResult<()> {
     signal_pids("-TERM", &vscode_pids());
     if wait_released(TERM_GRACE) {
         return Ok(());
     }
     signal_pids("-KILL", &vscode_pids());
+    if wait_released(KILL_GRACE) {
+        return Ok(());
+    }
+    Err(AppError::Forbidden(
+        "Something is still holding the VSCode databases open. Close it and try again.".into(),
+    ))
+}
+
+/// Windows: `taskkill /IM Code.exe` without `/F` is the graceful close (each
+/// VS Code window gets its normal close path), and `/F /T` is the fallback the
+/// user already agreed to by confirming a force quit.
+#[cfg(windows)]
+pub fn force_quit_vscode() -> AppResult<()> {
+    if vscode_pids().is_empty() {
+        return Ok(());
+    }
+    let _ = crate::commands::hidden_command("taskkill")
+        .args(["/IM", "Code.exe", "/T"])
+        .status();
+    if wait_released(TERM_GRACE) {
+        return Ok(());
+    }
+    let _ = crate::commands::hidden_command("taskkill")
+        .args(["/IM", "Code.exe", "/T", "/F"])
+        .status();
     if wait_released(KILL_GRACE) {
         return Ok(());
     }
@@ -402,6 +481,7 @@ fn vacuum_db(db: &Path) -> Result<(), String> {
 /// So: holders ∩ VSCode processes. Anything else with the file open is left
 /// to VACUUM's own SQLITE_BUSY backstop, which is what it's for.
 /// ponytail: fails open if lsof is missing — same backstop covers it.
+#[cfg(not(windows))]
 pub fn state_dbs_in_use() -> bool {
     let dbs = all_state_dbs();
     if dbs.is_empty() {
@@ -418,7 +498,16 @@ pub fn state_dbs_in_use() -> bool {
     any_holder_is_vscode(&String::from_utf8_lossy(&out.stdout), &vscode_pids())
 }
 
+/// Windows has no `lsof`; a running VSCode holds its global state database
+/// open by definition, so the process list *is* the answer. Any other holder is
+/// left to VACUUM's own SQLITE_BUSY backstop.
+#[cfg(windows)]
+pub fn state_dbs_in_use() -> bool {
+    !vscode_pids().is_empty()
+}
+
 /// `lsof -t` pids ∩ VSCode pids. Whole-token compare — "634041" is not "63404".
+#[cfg(not(windows))]
 fn any_holder_is_vscode(lsof_out: &str, vscode_pids: &[String]) -> bool {
     lsof_out
         .split_whitespace()
@@ -430,10 +519,73 @@ fn any_holder_is_vscode(lsof_out: &str, vscode_pids: &[String]) -> bool {
 pub const EXTENSION_AUDIT: Probe = Probe {
     id: "extension_audit",
     scope: Scope::Vscode,
-    platforms: MACOS,
+    platforms: BOTH,
     available: extensions_available,
     run: run_extension_audit,
 };
+
+/// Windows: VSCode installed but its `code` CLI is not on PATH. That silently
+/// breaks every "open in editor" flow, and the fix is a PATH entry the user
+/// owns — so this probe reports and guides, it never edits PATH itself.
+pub const CLI_PATH: Probe = Probe {
+    id: "vscode_cli_path",
+    scope: Scope::Vscode,
+    platforms: WINDOWS,
+    available: windows_vscode_installed,
+    run: run_cli_path,
+};
+
+fn windows_vscode_installed() -> bool {
+    code_gui_dir().is_some_and(|dir| dir.is_dir())
+}
+
+fn run_cli_path() -> Vec<Finding> {
+    let on_path = crate::commands::on_path(&["code.cmd", "code.exe", "code"]).is_some();
+    let installed = code_gui_dir().is_some_and(|dir| dir.is_dir());
+    if on_path || !installed {
+        return vec![Finding {
+            probe_id: CLI_PATH.id,
+            scope: CLI_PATH.scope,
+            severity: Severity::Green,
+            tag: Tag::Speed,
+            summary: if on_path {
+                "The VSCode CLI (`code`) is on PATH".into()
+            } else {
+                "VSCode is not installed".to_string()
+            },
+            explain: if on_path {
+                "Opening folders in the editor works without an absolute path.".into()
+            } else {
+                "Nothing claims to be a VSCode install on this machine.".into()
+            },
+            guide: None,
+            fix: None,
+        }];
+    }
+    vec![Finding {
+        probe_id: CLI_PATH.id,
+        scope: CLI_PATH.scope,
+        severity: Severity::Yellow,
+        tag: Tag::Speed,
+        summary: "VSCode is installed but `code` is not on PATH".into(),
+        explain: "The editor is installed under LOCALAPPDATA, yet no `code` shim resolves from \
+                  PATH. Nexus still opens folders by absolute path, but shells you launch from \
+                  the app cannot use `code .` until that folder is on PATH."
+            .into(),
+        guide: Some(vec![
+            format!(
+                "Add {} to your user PATH in Environment, then reopen your shells",
+                code_gui_dir()
+                    .map(|dir| dir.join("bin").to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\bin".into())
+            ),
+            "Nexus does not edit PATH on its own — the Environment page can do it with a \
+             backup you can restore."
+                .into(),
+        ]),
+        fix: None,
+    }]
+}
 
 fn extensions_available() -> bool {
     paths::vscode_extensions_dir().is_some_and(|d| d.is_dir())
@@ -570,10 +722,58 @@ pub(crate) fn installed_extensions() -> Vec<ExtMeta> {
         .collect()
 }
 
+/// Where VSCode itself lives, used to tell "not installed" from "installed but
+/// its CLI is missing from PATH".
+fn code_gui_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let root = std::env::var_os("LOCALAPPDATA")?;
+        let dir = PathBuf::from(root).join("Programs/Microsoft VS Code");
+        Some(dir)
+    }
+    #[cfg(not(windows))]
+    {
+        Some(PathBuf::from("/Applications/Visual Studio Code.app"))
+    }
+}
+
 /// VSCode's own CLI — the sanctioned uninstall path (no internals touched).
 fn code_cli() -> Option<PathBuf> {
-    let p = PathBuf::from("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code");
-    p.is_file().then_some(p)
+    #[cfg(windows)]
+    {
+        let candidates = [
+            code_gui_dir()?.join("bin").join("code.cmd"),
+            code_gui_dir()?.join("bin").join("code.exe"),
+        ];
+        candidates.into_iter().find(|path| path.is_file())
+    }
+    #[cfg(not(windows))]
+    {
+        let p =
+            PathBuf::from("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code");
+        p.is_file().then_some(p)
+    }
+}
+
+/// Run the VSCode CLI. A `.cmd` shim cannot be spawned directly on Windows, so
+/// it goes through `cmd /C` with every argument passed separately (never a
+/// concatenated command line).
+fn run_code_cli(cli: &Path, args: &[&str]) -> AppResult<std::process::Output> {
+    #[cfg(windows)]
+    {
+        let mut command = crate::commands::hidden_command("cmd");
+        command.arg("/C").arg(cli).args(args);
+        command
+            .output()
+            .map_err(|e| AppError::Shell(format!("code CLI: {e}")))
+    }
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new(cli)
+            .args(args)
+            .output()
+            .map_err(|e| AppError::Shell(format!("code CLI: {e}")))
+    }
 }
 
 fn activation_label(m: &ExtMeta) -> &'static str {
@@ -698,10 +898,7 @@ pub fn uninstall_extension(id: &str) -> AppResult<String> {
     }
     let cli = code_cli()
         .ok_or_else(|| AppError::NotFound("VSCode CLI not found in the app bundle".into()))?;
-    let out = std::process::Command::new(cli)
-        .args(["--uninstall-extension", id])
-        .output()
-        .map_err(|e| AppError::Shell(format!("code CLI: {e}")))?;
+    let out = run_code_cli(&cli, &["--uninstall-extension", id])?;
     if !out.status.success() {
         return Err(AppError::Shell(
             String::from_utf8_lossy(&out.stderr).trim().to_string(),
@@ -852,6 +1049,25 @@ mod tests {
     }
 
     #[test]
+    fn decodes_windows_workspace_folder_uri() {
+        // VSCode writes file:///C:/Users/x/... on Windows; the leading slash is
+        // a URI artifact, not part of the path.
+        let raw = r#"{"folder":"file:///C%3A/Users/x/My%20App"}"#;
+        assert_eq!(
+            folder_from_workspace_json(raw).unwrap(),
+            PathBuf::from("C:/Users/x/My App")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_on_a_missing_drive_is_offline_not_orphaned() {
+        assert!(folder_is_offline(Path::new("Q:\\projects\\gone")));
+        let local = std::env::temp_dir();
+        assert!(!folder_is_offline(&local));
+    }
+
+    #[test]
     fn bloat_thresholds() {
         assert_eq!(classify_bloat(10 * 1024 * 1024), None);
         assert_eq!(classify_bloat(60 * 1024 * 1024), Some(Severity::Yellow));
@@ -950,6 +1166,7 @@ mod tests {
     // The force-quit's target list: real `ps -axo pid=,comm=` lines. The main
     // process (no "Helper" in its name) must be in there — it's the one that
     // holds state.vscdb, and the one `pgrep -f` can't see.
+    #[cfg(not(windows))]
     #[test]
     fn parses_vscode_pids_from_ps() {
         let ps = "\
@@ -965,6 +1182,7 @@ mod tests {
     // Only VSCode's own hold blocks a VACUUM. Our own scan keeps ~300
     // read-only sqlite handles open while it runs — if that counted, the
     // force-quit would report "still open" with VSCode already dead.
+    #[cfg(not(windows))]
     #[test]
     fn only_vscode_holders_block_the_vacuum() {
         let vs = vec!["63404".to_owned(), "63406".to_owned()];
@@ -986,6 +1204,21 @@ mod tests {
     #[test]
     #[ignore]
     fn probes_run_on_real_machine() {
+        for finding in run_orphans() {
+            println!("orphans: {} — {}", finding.summary, finding.explain);
+        }
+        for finding in run_db_bloat() {
+            println!("db: {} — {}", finding.summary, finding.explain);
+        }
+        for finding in run_extension_audit() {
+            println!("ext: {} — {}", finding.summary, finding.explain);
+        }
+        if cfg!(windows) {
+            for finding in run_cli_path() {
+                println!("cli: {} — {}", finding.summary, finding.explain);
+            }
+            println!("vscode pids: {:?}", vscode_pids());
+        }
         assert!(run_orphans().len() <= 1);
         assert!(run_db_bloat().len() <= 1);
         // aggregate line + one row per installed extension

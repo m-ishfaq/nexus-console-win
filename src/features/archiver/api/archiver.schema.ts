@@ -29,6 +29,11 @@ export const chatSchema = z.object({ file: z.string(), epoch: z.number(), title:
 export const chatsSchema = z.array(chatSchema);
 export type Chat = z.infer<typeof chatSchema>;
 
+/** One turn of a Claude Code chat (user or assistant text). */
+export const chatMessageSchema = z.object({ role: z.string(), text: z.string() });
+export const chatMessagesSchema = z.array(chatMessageSchema);
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
 export const archivedProjectSchema = z.object({
   folder: z.string(),
   dirName: z.string().nullable(),

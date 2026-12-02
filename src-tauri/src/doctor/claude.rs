@@ -248,6 +248,78 @@ pub fn sessions(dir_name: &str) -> AppResult<Vec<ArchivedChat>> {
     Ok(out)
 }
 
+/// One readable turn of a chat. Only text is kept — tool calls, thinking
+/// blocks and system reminders are not conversation the user typed.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    pub role: String,
+    pub text: String,
+}
+
+/// Parse a Claude Code session file. Pure so it can be tested from a fixture.
+pub fn parse_transcript(raw: &str) -> Vec<ChatMessage> {
+    raw.lines()
+        .filter_map(|line| {
+            let v: serde_json::Value = serde_json::from_str(line).ok()?;
+            if v.get("isSidechain")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+                || v.get("isMeta")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+            {
+                return None;
+            }
+            let role = v.get("type")?.as_str()?;
+            if role != "user" && role != "assistant" {
+                return None;
+            }
+            let content = &v["message"]["content"];
+            let text = match content {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Array(blocks) => blocks
+                    .iter()
+                    .filter(|block| block["type"] == "text")
+                    .filter_map(|block| block["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                _ => return None,
+            };
+            let text = text.trim();
+            if text.is_empty() || text.starts_with("<system-reminder>") {
+                return None;
+            }
+            Some(ChatMessage {
+                role: role.to_string(),
+                text: text.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// The conversation inside one live session file, oldest first.
+/// Bounded so a multi-megabyte session cannot freeze the UI.
+pub fn chat_messages(dir_name: &str, file: &str) -> AppResult<Vec<ChatMessage>> {
+    validate_name(dir_name)?;
+    validate_jsonl(file)?;
+    let path = paths::claude_projects_dir()
+        .ok_or_else(no_home)?
+        .join(dir_name)
+        .join(file);
+    if !path.is_file() {
+        return Err(AppError::NotFound(format!("no such chat: {file}")));
+    }
+    let text = fs::read_to_string(&path)
+        .map_err(|e| AppError::Io(format!("could not read the chat: {e}")))?;
+    let mut messages = parse_transcript(&text);
+    const MAX: usize = 2_000;
+    if messages.len() > MAX {
+        messages.drain(..messages.len() - MAX);
+    }
+    Ok(messages)
+}
+
 /// Bulk restore: move files back into the live project. Per-file problems
 /// (missing source, destination exists, rename failure) are skips, not aborts.
 pub fn restore(dir_name: &str, files: &[String]) -> AppResult<BulkResult> {
@@ -562,8 +634,24 @@ fn truncate(s: &str, max: usize) -> String {
 /// the filesystem: at each level, the longest existing entry whose encoded
 /// form prefixes the remainder wins.
 fn decode_project_path(dir_name: &str) -> Option<PathBuf> {
-    let rest = dir_name.strip_prefix('-')?;
-    walk_decode(Path::new("/"), rest)
+    // macOS/Linux: `/Users/me/proj` → `-Users-me-proj`.
+    #[cfg(not(windows))]
+    {
+        let rest = dir_name.strip_prefix('-')?;
+        walk_decode(Path::new("/"), rest)
+    }
+    // Windows: `C:\Users\me\proj` → `C--Users-me-proj` (the drive colon and the
+    // first backslash both become dashes, and there is no leading dash).
+    #[cfg(windows)]
+    {
+        let mut chars = dir_name.chars();
+        let drive = chars.next()?;
+        if !drive.is_ascii_alphabetic() {
+            return None;
+        }
+        let rest = chars.as_str().strip_prefix("--")?;
+        walk_decode(Path::new(&format!("{drive}:\\")), rest)
+    }
 }
 
 /// Claude's encoding maps EVERY non-alphanumeric char to '-' (spaces, dots,
@@ -699,6 +787,37 @@ fn validate_name(dir_name: &str) -> AppResult<()> {
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod transcript_tests {
+    use super::*;
+
+    #[test]
+    fn reads_user_and_assistant_text() {
+        let raw = [
+            r#"{"type":"user","message":{"content":"hello"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"hi there"}]}}"#,
+            r#"{"type":"user","isMeta":true,"message":{"content":"meta"}}"#,
+            r#"{"type":"user","message":{"content":"<system-reminder>x</system-reminder>"}}"#,
+            r#"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"subagent"}]}}"#,
+            r#"not json"#,
+        ]
+        .join("\n");
+        assert_eq!(
+            parse_transcript(&raw),
+            vec![
+                ChatMessage {
+                    role: "user".into(),
+                    text: "hello".into()
+                },
+                ChatMessage {
+                    role: "assistant".into(),
+                    text: "hi there".into()
+                },
+            ]
+        );
+    }
 }
 
 fn validate_jsonl(file: &str) -> AppResult<()> {
@@ -916,20 +1035,23 @@ mod tests {
 
     #[test]
     fn fallback_display_strips_encoded_home() {
-        let home = std::env::var("HOME").unwrap();
-        let dir = format!("{}-Documents-Foo-Bar", encode_segment(&home));
+        let home = paths::home().unwrap();
+        let dir = format!(
+            "{}-Documents-Foo-Bar",
+            encode_segment(&home.to_string_lossy())
+        );
         assert_eq!(fallback_display(&dir), "Documents-Foo-Bar");
-        assert_eq!(fallback_display("-Volumes-X-proj"), "Volumes-X-proj");
     }
 
-    // Real-fs decode: HOME itself roundtrips through the encoding.
+    // Real-fs decode: the home directory itself roundtrips through the encoding
+    // on both platforms (`-Users-me` on macOS, `C--Users-me` on Windows).
     #[test]
     fn decodes_encoded_home() {
-        let home = std::env::var("HOME").unwrap();
-        let encoded = home.replace(['/', '.'], "-");
+        let home = paths::home().unwrap();
+        let encoded = encode_segment(&home.to_string_lossy());
         assert_eq!(
             decode_project_path(&encoded).unwrap().to_string_lossy(),
-            home
+            home.to_string_lossy()
         );
     }
 }

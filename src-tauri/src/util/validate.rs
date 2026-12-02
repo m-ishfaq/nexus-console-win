@@ -1,3 +1,5 @@
+// macOS-only internals still compiled on Windows to keep the command surface stable.
+#![cfg_attr(windows, allow(dead_code))]
 use crate::error::{AppError, AppResult};
 
 /// One name segment: lowercase alnum + `@ . _ + -`, never leading `.` or `-`

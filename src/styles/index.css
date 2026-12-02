@@ -20,6 +20,11 @@
     margin: 0;
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
+    /* Ambient accent wash, fixed so it never scrolls with content. Shell
+       surfaces stay translucent so it reads through. */
+    background-image: var(--canvas-wash);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
     color: var(--color-fg);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -48,6 +53,11 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-accent) 26%, transparent);
+    color: var(--color-fg);
+  }
 }
 
 /* Thin, macOS-overlay-style scrollbars — visible on scroll/hover, never a fat
@@ -67,13 +77,34 @@
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: var(--color-border);
+  background-color: var(--color-border-strong);
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 9999px;
 }
 *::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-fg-subtle);
+}
+
+/* Determinate meter (metric cards): a real <progress> element restyled with the
+   accent gradient, so the markup stays semantic. */
+.nx-meter {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  background-color: var(--color-list);
+}
+.nx-meter::-webkit-progress-bar {
+  background-color: var(--color-list);
+  border-radius: 9999px;
+}
+.nx-meter::-webkit-progress-value {
+  border-radius: 9999px;
+  background-image: linear-gradient(90deg, var(--color-accent), var(--color-accent-2));
+  transition: width 400ms var(--ease-standard);
 }
 
 /* Native-feel enter/exit for Radix popovers + dialogs (unlayered so they win).

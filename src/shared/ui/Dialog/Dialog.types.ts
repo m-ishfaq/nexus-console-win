@@ -5,5 +5,10 @@ export interface DialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  /** Wider panel for long-form content (transcripts, logs). */
+  wide?: boolean;
+  /** Extra-wide, tall panel for work surfaces that need a full window
+   * (the database browser). */
+  size?: 'md' | 'lg' | 'xl';
   children: ReactNode;
 }

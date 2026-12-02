@@ -32,6 +32,10 @@ pub enum AppError {
     /// the frontend renders it as a calm "working…" state, never a red error.
     #[error("{0}")]
     Busy(String),
+    /// A capability this platform/backend simply does not have. Distinct from
+    /// an empty result: the UI should explain, never imply "nothing here".
+    #[error("{0}")]
+    Unsupported(String),
 }
 
 impl AppError {
@@ -45,6 +49,7 @@ impl AppError {
             AppError::Io(_) => "io",
             AppError::Cancelled(_) => "cancelled",
             AppError::Busy(_) => "busy",
+            AppError::Unsupported(_) => "unsupported",
             AppError::UntrustedTap(_) => "untrustedTap",
         }
     }

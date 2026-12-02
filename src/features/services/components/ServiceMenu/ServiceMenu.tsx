@@ -2,6 +2,8 @@ import { useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { MoreVertical, RotateCw, Package, Check, Trash2, ListX } from 'lucide-react';
 import { useFormulaVersions, useRestartService, useInstallFormula } from '@/shared/brew';
+import { IpcError } from '@/shared/tauri';
+import { ElevateDialog } from '../ElevateDialog';
 import { useAppDispatch } from '@/shared/state/hooks';
 import { removeManaged, renameManaged } from '@/shared/state/serviceIntentSlice';
 import { markUserStop } from '@/shared/lib/userStops';
@@ -21,6 +23,7 @@ export const ServiceMenu = ({ service }: { service: ReconciledService }) => {
   // Warm the versions query on hover so the list is ready by the time it opens.
   const [prime, setPrime] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
+  const [elevateRestart, setElevateRestart] = useState(false);
   const dispatch = useAppDispatch();
   const restart = useRestartService();
   const install = useInstallFormula();
@@ -57,7 +60,16 @@ export const ServiceMenu = ({ service }: { service: ReconciledService }) => {
                 className={`${itemCls} text-fg`}
                 onSelect={() => {
                   markUserStop(service.formula);
-                  restart.mutate({ name: service.formula, linked });
+                  restart.mutate(
+                    { name: service.formula, linked },
+                    {
+                      // Windows refused → offer the restart through one UAC prompt.
+                      onError: (e) => {
+                        if (e instanceof IpcError && e.kind === 'forbidden')
+                          setElevateRestart(true);
+                      },
+                    },
+                  );
                 }}
               >
                 <RotateCw className="h-4 w-4" />
@@ -130,6 +142,16 @@ export const ServiceMenu = ({ service }: { service: ReconciledService }) => {
       </DropdownMenu.Root>
       {uninstallOpen && (
         <UninstallDialog name={service.formula} onClose={() => setUninstallOpen(false)} />
+      )}
+      {elevateRestart && (
+        <ElevateDialog
+          request={{
+            name: service.formula,
+            displayName: service.displayName,
+            action: 'restart',
+          }}
+          onClose={() => setElevateRestart(false)}
+        />
       )}
     </>
   );

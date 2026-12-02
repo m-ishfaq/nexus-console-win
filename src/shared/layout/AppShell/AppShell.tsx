@@ -8,7 +8,7 @@ interface AppShellProps {
 }
 
 export const AppShell = ({ children, footer }: PropsWithChildren<AppShellProps>) => (
-  <div className="flex h-screen w-screen overflow-hidden bg-canvas text-fg">
+  <div className="flex h-screen w-screen overflow-hidden bg-transparent text-fg">
     <Sidebar />
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {/* Overlay titlebar means the window draws no native drag region of its

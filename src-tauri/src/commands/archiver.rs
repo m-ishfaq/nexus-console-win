@@ -4,7 +4,8 @@
 
 use super::{blocking, confirm_action};
 use crate::doctor::claude::{
-    self, ArchiveResult, ArchivedChat, ArchivedProject, BulkResult, ClaudeProject, ClaudeSettings,
+    self, ArchiveResult, ArchivedChat, ArchivedProject, BulkResult, ChatMessage, ClaudeProject,
+    ClaudeSettings,
 };
 use crate::error::AppResult;
 
@@ -31,6 +32,11 @@ pub async fn claude_sessions(dir_name: String) -> AppResult<Vec<ArchivedChat>> {
 
 /// Cutoff-based archive. `apply: false` is the silent dry-run; `apply: true`
 /// previews server-side so the native confirm can state the real count.
+#[tauri::command]
+pub async fn claude_chat(dir_name: String, file: String) -> AppResult<Vec<ChatMessage>> {
+    blocking(move || claude::chat_messages(&dir_name, &file)).await
+}
+
 #[tauri::command]
 pub async fn claude_archive(
     app: tauri::AppHandle,

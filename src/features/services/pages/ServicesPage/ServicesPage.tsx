@@ -87,9 +87,9 @@ export const ServicesPage = () => {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
         <div>
-          <h1 className="text-lg font-semibold text-fg">Services</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-fg">Services</h1>
           <p className="text-sm text-fg-muted">Manage your local services</p>
         </div>
         <ServicesToolbar

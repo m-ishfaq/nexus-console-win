@@ -13,7 +13,9 @@ import {
   useDeleteLiveChats,
   useLiveSessions,
   useRestoreChats,
+  useChatTranscript,
 } from '@/features/archiver/api/useArchiver';
+import { TranscriptDialog } from '@/features/sessions/components/TranscriptDialog';
 import { ChatRows, type RowAction } from './ChatRows';
 import { olderThan } from './helpers';
 import type { ProjectDetailProps } from './ProjectDetail.types';
@@ -53,8 +55,11 @@ export const ProjectDetail = ({ row }: ProjectDetailProps) => {
   const [filter, setFilter] = useState<AgeFilter>('all');
   const [selLive, setSelLive] = useState<Set<string>>(new Set());
   const [selArch, setSelArch] = useState<Set<string>>(new Set());
+  const [openFile, setOpenFile] = useState<string | null>(null);
 
   const liveChats = liveQuery.data ?? [];
+  const transcript = useChatTranscript(row.live?.dirName ?? null, openFile);
+  const openChat = liveChats.find((chat) => chat.file === openFile);
   const shownLive = olderThan(liveChats, filter === 'all' ? 0 : Number(filter), Date.now() / 1000);
   const archChats = row.archived?.chats ?? [];
   const busy =
@@ -272,6 +277,7 @@ export const ProjectDetail = ({ row }: ProjectDetailProps) => {
                 selected={selLive}
                 onToggle={(f) => setSelLive((s) => toggleIn(s, f))}
                 actions={liveActions}
+                onOpen={setOpenFile}
               />
             </div>
           )}
@@ -338,6 +344,18 @@ export const ProjectDetail = ({ row }: ProjectDetailProps) => {
           </div>
         )}
       </div>
+
+      <TranscriptDialog
+        open={openFile != null}
+        onOpenChange={(open) => {
+          if (!open) setOpenFile(null);
+        }}
+        title={openChat?.title ?? 'Conversation'}
+        description="Read-only · what was asked and answered in this Claude Code session"
+        messages={transcript.data ?? []}
+        loading={transcript.isPending}
+        error={transcript.error}
+      />
     </section>
   );
 };

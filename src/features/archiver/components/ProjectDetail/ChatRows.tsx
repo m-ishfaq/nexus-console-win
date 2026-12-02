@@ -26,6 +26,8 @@ interface ChatRowsProps {
   onToggle: (file: string) => void;
   /** Per-row actions, surfaced in a three-dots menu (Archive/Delete, etc.). */
   actions: RowAction[];
+  /** Clicking the title opens the conversation. Omitted for archived rows. */
+  onOpen?: (file: string) => void;
 }
 
 const itemCls =
@@ -68,7 +70,7 @@ const RowMenu = ({ actions, file }: { actions: RowAction[]; file: string }) => (
 /** One checkbox-selectable chat list with lightweight pagination — shared by
  * the Live and Archived sections so both read identically. Rows are two-line
  * (title over relative time), matching the ollama finding rows. */
-export const ChatRows = ({ chats, selected, onToggle, actions }: ChatRowsProps) => {
+export const ChatRows = ({ chats, selected, onToggle, actions, onOpen }: ChatRowsProps) => {
   const [visible, setVisible] = useState(PAGE);
   const shown = chats.slice(0, visible);
 
@@ -83,7 +85,18 @@ export const ChatRows = ({ chats, selected, onToggle, actions }: ChatRowsProps) 
               ariaLabel={`Select ${chat.title}`}
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm text-fg">{chat.title}</span>
+              {onOpen ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen(chat.file)}
+                  className="block max-w-full truncate text-left text-sm text-fg hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  title="Open this conversation"
+                >
+                  {chat.title}
+                </button>
+              ) : (
+                <span className="block truncate text-sm text-fg">{chat.title}</span>
+              )}
               <span
                 className="mt-0.5 block text-xs text-fg-subtle tabular-nums"
                 title={formatTime(chat.epoch * 1000)}

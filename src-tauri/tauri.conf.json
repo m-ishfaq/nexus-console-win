@@ -20,7 +20,7 @@
         "minHeight": 660,
         "dragDropEnabled": false,
         "visible": false,
-        "backgroundColor": "#181818",
+        "backgroundColor": "#090b13",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true
       }
@@ -31,7 +31,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg", "app"],
+    "targets": "all",
     "category": "DeveloperTool",
     "copyright": "© 2026 Vidhya Skill School",
     "icon": [
@@ -44,6 +44,14 @@
     "macOS": {
       "minimumSystemVersion": "11.0",
       "hardenedRuntime": true
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
     }
   }
 }

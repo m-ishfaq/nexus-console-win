@@ -10,13 +10,25 @@ export interface TerminalSession {
   kind: TerminalKind;
 }
 
+export const MIN_PANEL_HEIGHT = 120;
+export const DEFAULT_PANEL_HEIGHT = 288;
+
 interface TerminalsState {
   sessions: TerminalSession[];
   activeId: string | null;
   drawerOpen: boolean;
+  /** Resizable panel height in px (ignored while maximized). */
+  panelHeight: number;
+  maximized: boolean;
 }
 
-const initialState: TerminalsState = { sessions: [], activeId: null, drawerOpen: false };
+const initialState: TerminalsState = {
+  sessions: [],
+  activeId: null,
+  drawerOpen: false,
+  panelHeight: DEFAULT_PANEL_HEIGHT,
+  maximized: false,
+};
 
 const terminalsSlice = createSlice({
   name: 'terminals',
@@ -54,10 +66,25 @@ const terminalsSlice = createSlice({
     },
     setDrawerOpen(state, action: PayloadAction<boolean>) {
       state.drawerOpen = action.payload;
+      // Hiding a maximized panel must not leave the app laid out for it.
+      if (!action.payload) state.maximized = false;
+    },
+    setPanelHeight(state, action: PayloadAction<number>) {
+      state.panelHeight = Math.max(MIN_PANEL_HEIGHT, Math.round(action.payload));
+    },
+    toggleMaximized(state) {
+      state.maximized = !state.maximized;
+      state.drawerOpen = true;
     },
   },
 });
 
-export const { openTerminal, closeTerminal, setActiveTerminal, setDrawerOpen } =
-  terminalsSlice.actions;
+export const {
+  openTerminal,
+  closeTerminal,
+  setActiveTerminal,
+  setDrawerOpen,
+  setPanelHeight,
+  toggleMaximized,
+} = terminalsSlice.actions;
 export const terminalsReducer = terminalsSlice.reducer;

@@ -6,39 +6,57 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
-  /* macOS-only app (see src-tauri/tauri.conf.json bundle targets) — lead with
-     the system font (San Francisco) for native feel instead of a web font that
-     was declared but never actually bundled/loaded. */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-sans:
+    'Inter var', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
+    Roboto, Helvetica, Arial, sans-serif;
+  --font-mono:
+    'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, 'Segoe UI Mono', monospace;
 
-  /* Surfaces / ink (light = default) */
-  --color-canvas: #f8fafc;
+  /* Surfaces / ink (light = default). Cool paper with an iris cast, not plain slate. */
+  --color-canvas: #f4f4fb;
   --color-paper: #ffffff;
-  --color-list: #f8fafc;
-  --color-border: #e2e8f0;
-  --color-fg: #0f172a;
-  --color-fg-muted: #475569;
-  --color-fg-subtle: #64748b;
+  --color-elevated: #ffffff;
+  --color-list: #eeeff8;
+  --color-border: #e0e2f0;
+  --color-border-strong: #cbd0e4;
+  --color-fg: #12152a;
+  --color-fg-muted: #4c5473;
+  --color-fg-subtle: #6d7693;
 
-  /* Accent — the one accent (buttons, active nav). ≤ ~10% of a screen. */
-  --color-accent: #2563eb;
-  --color-accent-hover: #1d4ed8;
+  /* Accent — iris. One accent for actions/nav, plus a cool second stop used
+     only in gradients (logo, primary button, active metrics) so the accent
+     family reads as a signature instead of a default blue. */
+  --color-accent: #5b4bdb;
+  --color-accent-hover: #4a38c9;
   --color-accent-fg: #ffffff;
-  --color-accent-soft: #eff6ff;
+  --color-accent-soft: #ecebff;
+  --color-accent-2: #0fa6bd;
+  --color-accent-2-soft: #e4f7fa;
 
   /* Status ramp: running=success, stopped=neutral, warn, danger. {solid, soft, dot} */
-  --color-running: #059669;
-  --color-running-soft: #ecfdf5;
+  --color-running: #0f8f63;
+  --color-running-soft: #e5f8f0;
   --color-running-dot: #10b981;
-  --color-stopped: #64748b;
-  --color-stopped-soft: #f1f5f9;
-  --color-stopped-dot: #94a3b8;
-  --color-warn: #d97706;
-  --color-warn-soft: #fffbeb;
+  --color-stopped: #64708f;
+  --color-stopped-soft: #eff1f8;
+  --color-stopped-dot: #94a0bd;
+  --color-warn: #b45309;
+  --color-warn-soft: #fff5e6;
   --color-warn-dot: #f59e0b;
-  --color-danger: #dc2626;
-  --color-danger-soft: #fef2f2;
-  --color-danger-dot: #ef4444;
+  --color-danger: #cf2f4a;
+  --color-danger-soft: #fdeff2;
+  --color-danger-dot: #ef4455;
+
+  /* Depth. Light gets a soft two-layer card shadow; dark uses tonal lift only. */
+  --shadow-card: 0 1px 2px rgb(18 21 42 / 0.05), 0 10px 26px -16px rgb(18 21 42 / 0.18);
+  --shadow-raised: 0 2px 4px rgb(18 21 42 / 0.06), 0 18px 44px -20px rgb(18 21 42 / 0.24);
+  --shadow-glow: 0 10px 30px -10px rgb(91 75 219 / 0.5);
+  --shadow-pop: 0 26px 70px -24px rgb(12 14 32 / 0.35);
+
+  /* Ambient wash painted on the window behind every surface. */
+  --canvas-wash:
+    radial-gradient(1100px 620px at 8% -12%, rgb(91 75 219 / 0.1), transparent 62%),
+    radial-gradient(900px 520px at 102% -4%, rgb(15 166 189 / 0.09), transparent 58%);
 
   /* Radius */
   --radius-xs: 4px;
@@ -53,37 +71,44 @@
   --ease-decelerate: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Dark: flat — 1px borders + tonal surfaces, no shadows. */
+/* Dark: obsidian with an iris haze — tonal surfaces + hairlines, lifted by light
+   rather than by drop shadows. */
 [data-theme='dark'] {
-  --color-canvas: #181818;
-  --color-paper: #202020;
-  --color-list: #242424;
-  --color-border: #2f2f2f;
-  --color-fg: #e3e6eb;
-  --color-fg-muted: #b9c0c9;
-  --color-fg-subtle: #8b93a1;
+  --color-canvas: #090b13;
+  --color-paper: #10131f;
+  --color-elevated: #161a2a;
+  --color-list: #171b2b;
+  --color-border: #252a3e;
+  --color-border-strong: #343b55;
+  --color-fg: #edf0fa;
+  --color-fg-muted: #a5aec7;
+  --color-fg-subtle: #727d9c;
 
-  --color-accent: #3b82f6;
-  --color-accent-hover: #60a5fa;
-  --color-accent-soft: #18233b;
+  --color-accent: #7d6bff;
+  --color-accent-hover: #978bff;
+  --color-accent-soft: #1b1a3d;
+  --color-accent-2: #2dd4e8;
+  --color-accent-2-soft: #0c2a33;
 
-  --color-running-soft: #0e2a20;
-  --color-stopped-soft: #24272c;
-  --color-warn-soft: #2a2210;
-  --color-danger-soft: #2a1414;
-}
+  --color-running: #34d399;
+  --color-running-soft: #0d2a22;
+  --color-stopped: #7d88a6;
+  --color-stopped-soft: #1a1f2f;
+  --color-warn: #f6b64a;
+  --color-warn-soft: #2b2310;
+  --color-danger: #fb7185;
+  --color-danger-soft: #2c1520;
 
-/* Non-utility tokens: durations + semantic z-index (used via arbitrary values). */
-:root {
-  --duration-fast: 120ms;
-  --duration-base: 180ms;
-  --duration-slow: 240ms;
+  --shadow-card:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4),
+    0 14px 34px -22px rgb(0 0 0 / 0.9);
+  --shadow-raised:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 6px rgb(0 0 0 / 0.45),
+    0 24px 54px -24px rgb(0 0 0 / 0.95);
+  --shadow-glow: 0 10px 34px -10px rgb(125 107 255 / 0.55);
+  --shadow-pop: 0 30px 80px -28px rgb(0 0 0 / 0.85);
 
-  --z-dropdown: 1000;
-  --z-sticky: 1100;
-  --z-drawer: 1200;
-  --z-backdrop: 1290;
-  --z-modal: 1300;
-  --z-toast: 1400;
-  --z-tooltip: 1500;
+  --canvas-wash:
+    radial-gradient(1100px 620px at 6% -14%, rgb(125 107 255 / 0.2), transparent 62%),
+    radial-gradient(900px 560px at 104% -2%, rgb(45 212 232 / 0.1), transparent 58%);
 }

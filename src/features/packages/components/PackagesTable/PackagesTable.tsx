@@ -10,6 +10,8 @@ interface Props {
   packages: PackageDto[];
   serviceNames: Set<string>;
   onSelect: (name: string) => void;
+  /** Brew has an info panel; winget exposes no local package metadata. */
+  showInfo?: boolean;
   onUninstall: (name: string) => void;
   onUpgrade: (name: string) => void;
   /** Name of the package currently being upgraded, if any — disables and
@@ -21,6 +23,7 @@ export const PackagesTable = ({
   packages,
   serviceNames,
   onSelect,
+  showInfo = true,
   onUninstall,
   onUpgrade,
   upgradingName,
@@ -89,6 +92,7 @@ export const PackagesTable = ({
                 pkg={p}
                 isServiceCapable={serviceNames.has(p.name)}
                 onInfo={() => onSelect(p.name)}
+                showInfo={showInfo}
                 onUninstall={() => onUninstall(p.name)}
               />
             </div>
@@ -96,7 +100,7 @@ export const PackagesTable = ({
         },
       },
     ],
-    [serviceNames, onSelect, onUninstall, onUpgrade, upgradingName],
+    [serviceNames, onSelect, showInfo, onUninstall, onUpgrade, upgradingName],
   );
 
   return (

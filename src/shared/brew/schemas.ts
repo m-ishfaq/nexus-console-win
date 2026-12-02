@@ -11,6 +11,7 @@ export const serviceDtoSchema = z.object({
   port: z.number().nullable(),
   healthy: z.boolean().nullable(),
   plist: z.string().nullable(),
+  dependsOn: z.array(z.string()).nullable(),
 });
 export const servicesSchema = z.array(serviceDtoSchema);
 export type ServiceDto = z.infer<typeof serviceDtoSchema>;

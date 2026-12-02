@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { ServiceCard } from '@/features/services/components/ServiceCard';
 import type { ReconciledService } from '@/shared/brew';
@@ -15,6 +15,7 @@ export const ServiceGrid = ({ services, onReorder }: ServiceGridProps) => {
   const from = useRef<number | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const reset = () => {
     from.current = null;
@@ -31,29 +32,52 @@ export const ServiceGrid = ({ services, onReorder }: ServiceGridProps) => {
     onReorder(next);
   };
 
+  // Native drags need an element with `draggable`; only the grip has it. The
+  // wrapper is a plain drop target, so every button on the card keeps its click.
+  useEffect(() => {
+    if (dragId === null) return;
+    const clear = () => {
+      from.current = null;
+      setDragId(null);
+      setOverId(null);
+    };
+    window.addEventListener('dragend', clear);
+    return () => window.removeEventListener('dragend', clear);
+  }, [dragId]);
+
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-4">
+    <div ref={gridRef} className="grid grid-cols-[repeat(auto-fill,minmax(340px,1fr))] gap-4">
       {services.map((s, i) => (
         <div
           key={s.formula}
-          draggable
-          onDragStart={() => {
-            from.current = i;
-            setDragId(s.formula);
-          }}
           onDragOver={(e) => {
             e.preventDefault();
             if (overId !== s.formula) setOverId(s.formula);
           }}
           onDrop={() => drop(i)}
-          onDragEnd={reset}
           className={cn(
-            'h-full cursor-grab rounded-xl transition active:cursor-grabbing',
+            'h-full rounded-xl transition',
             dragId === s.formula && 'opacity-40',
             overId === s.formula && dragId !== s.formula && 'ring-2 ring-accent',
           )}
         >
-          <ServiceCard service={s} />
+          <ServiceCard
+            service={s}
+            services={services}
+            dragHandle={{
+              onDragStart: (event) => {
+                from.current = i;
+                setDragId(s.formula);
+                const card = (event.currentTarget as HTMLElement).closest('[data-service-card]');
+                if (card) {
+                  // Drag the card, not the little grip icon.
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setDragImage(card as Element, 24, 24);
+                }
+              },
+              onDragEnd: reset,
+            }}
+          />
         </div>
       ))}
     </div>

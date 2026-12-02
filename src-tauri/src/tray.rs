@@ -3,11 +3,17 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 /// One row in the tray's Active Services section. `running` drives the checkmark.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub struct TrayService {
     name: String,
     running: bool,
 }
+
+/// The last service list the frontend pushed. Kept here so the menu can be
+/// rebuilt for an unrelated reason (a profile stopped from the tray) without the
+/// frontend having to re-send it.
+#[derive(Default)]
+pub struct TrayState(std::sync::Mutex<Vec<TrayService>>);
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -23,6 +29,10 @@ fn homebrew_on(app: &AppHandle) -> bool {
     crate::settings::module_enabled(crate::settings::read(app).as_ref(), "homebrew")
 }
 
+fn profiles_on(app: &AppHandle) -> bool {
+    crate::settings::module_enabled(crate::settings::read(app).as_ref(), "profiles")
+}
+
 /// Header + one (disabled, read-only) check row per service + Open Dashboard / Quit.
 /// Check items are disabled on purpose: the tick is a status indicator, not a toggle.
 /// With `show_services` false the whole section is gone — no header, no "No active
@@ -31,9 +41,20 @@ fn build_menu(
     app: &AppHandle,
     services: &[TrayService],
     show_services: bool,
+    profiles: &[(String, String)],
+    show_profiles: bool,
 ) -> tauri::Result<Menu<Wry>> {
     let header = MenuItem::with_id(app, "hdr", "Active Services", false, None::<&str>)?;
     let empty = MenuItem::with_id(app, "empty", "No active services", false, None::<&str>)?;
+    let prof_header = MenuItem::with_id(app, "prof_hdr", "Running profiles", false, None::<&str>)?;
+    let prof_empty = MenuItem::with_id(
+        app,
+        "prof_empty",
+        "No running profiles",
+        false,
+        None::<&str>,
+    )?;
+    let sep_profiles = PredefinedMenuItem::separator(app)?;
     let sep_top = PredefinedMenuItem::separator(app)?;
     let sep_bottom = PredefinedMenuItem::separator(app)?;
     let open = MenuItem::with_id(app, "open", "Open Dashboard", true, None::<&str>)?;
@@ -53,6 +74,21 @@ fn build_menu(
         })
         .collect::<tauri::Result<Vec<CheckMenuItem<Wry>>>>()?;
 
+    // One click stops the profile through the same Rust path the app uses, so
+    // shared services and shared projects are protected exactly the same way.
+    let profile_rows = profiles
+        .iter()
+        .map(|(id, name)| {
+            MenuItem::with_id(
+                app,
+                format!("profile:{id}"),
+                format!("Stop “{name}”"),
+                true,
+                None::<&str>,
+            )
+        })
+        .collect::<tauri::Result<Vec<MenuItem<Wry>>>>()?;
+
     let mut items: Vec<&dyn IsMenuItem<Wry>> = Vec::new();
     if show_services {
         items.push(&header);
@@ -63,21 +99,75 @@ fn build_menu(
         }
         items.push(&sep_top);
     }
+    if show_profiles {
+        items.push(&prof_header);
+        if profile_rows.is_empty() {
+            items.push(&prof_empty);
+        } else {
+            items.extend(profile_rows.iter().map(|row| row as &dyn IsMenuItem<Wry>));
+        }
+        items.push(&sep_profiles);
+    }
     items.push(&open);
     items.push(&sep_bottom);
     items.push(&quit);
     Menu::with_items(app, &items)
 }
 
+/// Rebuild the tray menu from the service list the frontend last pushed and the
+/// profiles the supervisor currently reports. Called after any profile or
+/// service change, including a stop from the tray itself.
+pub fn refresh(app: &AppHandle) {
+    let services = app
+        .state::<TrayState>()
+        .0
+        .lock()
+        .map(|services| services.clone())
+        .unwrap_or_default();
+    let profiles = crate::commands::profiles::running_profile_names(app);
+    if let Some(tray) = app.tray_by_id("main") {
+        if let Ok(menu) = build_menu(
+            app,
+            &services,
+            homebrew_on(app),
+            &profiles,
+            profiles_on(app),
+        ) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
 pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = build_menu(app, &[], homebrew_on(app))?;
+    let profiles = crate::commands::profiles::running_profile_names(app);
+    let menu = build_menu(app, &[], homebrew_on(app), &profiles, profiles_on(app))?;
     let mut builder = TrayIconBuilder::with_id("main")
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_main(app),
-            "quit" => app.exit(0),
-            _ => {} // service rows are disabled → no events
+        .on_menu_event(|app, event| {
+            let id = event.id.as_ref();
+            match id {
+                "open" => show_main(app),
+                "quit" => app.exit(0),
+                _ => {
+                    // Service rows are disabled status indicators; a profile row
+                    // is an action.
+                    if let Some(profile_id) = id.strip_prefix("profile:") {
+                        let app = app.clone();
+                        let profile_id = profile_id.to_string();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = crate::commands::profiles::profiles_stop(
+                                app.clone(),
+                                profile_id,
+                                false,
+                                false,
+                            )
+                            .await;
+                            refresh(&app);
+                        });
+                    }
+                }
+            }
         });
     // Monochrome template glyph — macOS auto-tints it white/black for the menu bar
     // (like every native menu-bar app), instead of the colorful app icon.
@@ -92,11 +182,10 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 /// Frontend pushes this on every reconcile so the menu mirrors the dashboard.
 #[tauri::command]
 pub fn set_tray_services(services: Vec<TrayService>, app: AppHandle) {
-    if let Some(tray) = app.tray_by_id("main") {
-        if let Ok(menu) = build_menu(&app, &services, homebrew_on(&app)) {
-            let _ = tray.set_menu(Some(menu));
-        }
+    if let Ok(mut state) = app.state::<TrayState>().0.lock() {
+        *state = services;
     }
+    refresh(&app);
 }
 
 /// Push the running-count label into the menu-bar (e.g. "2/4"). Empty clears it.

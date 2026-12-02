@@ -1,3 +1,5 @@
+import type { SegmentOption } from '@/shared/ui/SegmentedControl';
+
 export type PackageFilter = 'all' | 'formula' | 'cask' | 'outdated';
 
 export interface PackagesToolbarProps {
@@ -10,4 +12,8 @@ export interface PackagesToolbarProps {
   isUpgradingAll: boolean;
   onRefresh: () => void;
   isFetching: boolean;
+  /** Platform-appropriate filters (Formula/Cask are Homebrew-only). */
+  filters?: SegmentOption<PackageFilter>[];
+  /** Bulk upgrade does not exist on Windows yet — hide the button there. */
+  showUpgradeAll?: boolean;
 }

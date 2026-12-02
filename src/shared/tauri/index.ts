@@ -8,4 +8,23 @@ export { showMainWindow } from './window';
 export { openPty, writePty, resizePty, killPty, type PtyEvent, type PtyOpenParams } from './pty';
 export { notifyCrash, setTrayTitle, setTrayServices } from './notify';
 export { useAppContext, appContextQueryKey } from './context';
-export { appContextSchema, appErrorSchema, type AppContext } from './schemas';
+export {
+  appContextSchema,
+  appErrorSchema,
+  configRestoreSchema,
+  configSnapshotFileSchema,
+  configSnapshotSchema,
+  gitCommitSchema,
+  projectGitStatusSchema,
+  projectInfoSchema,
+  projectKindSchema,
+  projectRunSchema,
+  type AppContext,
+  type ConfigRestore,
+  type ConfigSnapshot,
+  type GitCommit,
+  type ProjectGitStatus,
+  type ProjectInfo,
+  type ProjectKind,
+  type ProjectRun,
+} from './schemas';

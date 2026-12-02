@@ -4,6 +4,7 @@ import {
   archiveResultSchema,
   archivedProjectsSchema,
   bulkResultSchema,
+  chatMessagesSchema,
   chatsSchema,
   claudeProjectsSchema,
   claudeSettingsSchema,
@@ -39,6 +40,15 @@ export function useLiveSessions(dirName: string | null) {
     queryKey: ['claude', 'sessions', dirName],
     queryFn: () => ipc(CMD.CLAUDE_SESSIONS, { dirName }, chatsSchema),
     enabled: dirName != null,
+  });
+}
+
+/** The conversation inside one live session file. */
+export function useChatTranscript(dirName: string | null, file: string | null) {
+  return useQuery({
+    queryKey: ['claude', 'chat', dirName, file],
+    queryFn: () => ipc(CMD.CLAUDE_CHAT, { dirName, file }, chatMessagesSchema),
+    enabled: dirName != null && file != null,
   });
 }
 

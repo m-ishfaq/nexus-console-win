@@ -1,0 +1,13 @@
+# Normalize line endings for every text file. The repo, Prettier (endOfLine: lf)
+# and CI all assume LF; a Windows checkout with core.autocrlf=true produces CRLF
+# and makes `prettier --check` fail on every file.
+* text=auto eol=lf
+
+# Binary assets — never touch these.
+*.png binary
+*.ico binary
+*.icns binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary

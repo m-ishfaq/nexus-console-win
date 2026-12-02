@@ -12,10 +12,18 @@ interface Props {
   pkg: PackageDto;
   isServiceCapable: boolean;
   onInfo: () => void;
+  /** Hidden on Windows: winget has no local description/dependency metadata. */
+  showInfo?: boolean;
   onUninstall: () => void;
 }
 
-export const PackageActions = ({ pkg, isServiceCapable, onInfo, onUninstall }: Props) => {
+export const PackageActions = ({
+  pkg,
+  isServiceCapable,
+  onInfo,
+  showInfo = true,
+  onUninstall,
+}: Props) => {
   const dispatch = useAppDispatch();
 
   return (
@@ -35,10 +43,12 @@ export const PackageActions = ({ pkg, isServiceCapable, onInfo, onUninstall }: P
           sideOffset={4}
           className="nx-pop z-[var(--z-dropdown)] min-w-48 rounded-lg border border-border bg-paper p-1 shadow-md"
         >
-          <DropdownMenu.Item className={`${itemCls} text-fg`} onSelect={onInfo}>
-            <Info className="h-4 w-4" />
-            View info
-          </DropdownMenu.Item>
+          {showInfo && (
+            <DropdownMenu.Item className={`${itemCls} text-fg`} onSelect={onInfo}>
+              <Info className="h-4 w-4" />
+              View info
+            </DropdownMenu.Item>
+          )}
           {isServiceCapable && (
             <DropdownMenu.Item
               className={`${itemCls} text-fg`}

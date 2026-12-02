@@ -3,6 +3,8 @@ import { rootReducer } from '@/shared/state/rootReducer';
 import { settingsListener } from '@/shared/state/settingsPersist';
 import { serviceIntentListener } from '@/shared/state/serviceIntentPersist';
 import { sessionsListener } from '@/shared/state/sessionsPersist';
+import { projectsListener } from '@/shared/state/projectsPersist';
+import { notepadListener } from '@/shared/state/notepadPersist';
 
 export const store = configureStore({
   reducer: rootReducer,
@@ -11,5 +13,7 @@ export const store = configureStore({
       settingsListener.middleware,
       serviceIntentListener.middleware,
       sessionsListener.middleware,
+      projectsListener.middleware,
+      notepadListener.middleware,
     ),
 });

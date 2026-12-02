@@ -3,10 +3,65 @@ pub mod context;
 pub mod doctor;
 pub mod packages;
 pub mod ports;
+pub mod processes;
+pub mod project_logs;
+pub mod projects;
 pub mod services;
+pub mod system;
 pub mod vscode;
 
+pub mod activity;
+pub mod chats;
+pub mod config;
+pub mod cursor;
+pub mod database;
+pub mod database_connections;
+pub mod database_pg;
+pub mod database_servers;
+pub mod database_transfer;
+pub mod docker;
+pub mod env;
+pub mod freebuff;
+pub mod hosts;
+pub mod notepad;
+pub mod opencode;
+pub mod profiles;
+pub mod qoder;
+pub mod runtime;
+pub mod startup;
+pub mod tool_report;
+pub mod wsl;
+
 use crate::error::{AppError, AppResult};
+
+/// A process handle that never opens a console window on Windows.
+/// Every tool probe and background command must go through this.
+pub(crate) fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
+/// Find one of `names` on PATH without spawning anything (`where.exe` would).
+/// Used by the AI-tool adapters: a CLI on PATH is as much evidence of an install
+/// as a dotfolder, and for npm-installed tools it is the *only* evidence.
+pub(crate) fn on_path(names: &[&str]) -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
 
 /// Run blocking fs/db work off the main thread — shared by all doctor commands.
 pub(crate) async fn blocking<T: Send + 'static>(
@@ -60,6 +115,19 @@ pub(crate) fn confirm_action(
 /// first (trusting a tap lets its Ruby run on this Mac), then
 /// `brew trust --tap <tap>`, which writes a user-level config file — no sudo,
 /// no admin prompt. One trust unblocks every later brew command for that tap.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn trust_tap(
+    _tap: String,
+    _ctx: tauri::State<'_, crate::context::AppContext>,
+    _app: tauri::AppHandle,
+) -> AppResult<()> {
+    Err(AppError::NotFound(
+        "Homebrew taps do not exist on Windows.".into(),
+    ))
+}
+
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn trust_tap(
     tap: String,

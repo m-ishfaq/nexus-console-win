@@ -2,17 +2,28 @@ import { useMemo, useState } from 'react';
 import { usePackages, usePackagesOutdated } from '@/features/packages/api/usePackages';
 import { useUpgradePackage, useUpgradeAll } from '@/features/packages/api/packageMutations';
 import { useServices } from '@/shared/brew';
+import { useAppContext } from '@/shared/tauri';
 import { Spinner } from '@/shared/ui/Spinner';
 import { ErrorPanel } from '@/shared/ui/ErrorPanel';
 import {
   PackagesToolbar,
   type PackageFilter,
 } from '@/features/packages/components/PackagesToolbar';
+import { PackagesGrid } from '@/features/packages/components/PackagesGrid';
 import { PackagesTable } from '@/features/packages/components/PackagesTable';
+import type { SegmentOption } from '@/shared/ui/SegmentedControl';
 import { BrewInfoPanel } from '@/features/packages/components/BrewInfoPanel';
 import { UninstallDialog } from '@/features/packages/components/UninstallDialog';
 
+/** winget has no formula/cask split — only "installed" and "updatable". */
+const WINDOWS_FILTERS: SegmentOption<PackageFilter>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'outdated', label: 'Updates' },
+];
+
 export const PackagesPage = () => {
+  const { data: appContext } = useAppContext();
+  const isWindows = appContext?.platform === 'windows';
   const { data, isPending, isError, error, isFetching, refetch } = usePackages();
   const { data: outdated } = usePackagesOutdated();
   const { data: services } = useServices();
@@ -56,10 +67,18 @@ export const PackagesPage = () => {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
         <div>
-          <h1 className="text-lg font-semibold text-fg">Packages</h1>
-          <p className="text-sm text-fg-muted">Everything Homebrew installed</p>
+          <h1 className="text-lg font-semibold tracking-tight text-fg">Packages</h1>
+          <p className="text-sm text-fg-muted">
+            {isWindows ? 'Everything winget has installed' : 'Everything Homebrew installed'}
+            {!isPending && !isError && (
+              <span className="ml-2 text-fg-subtle tabular-nums">
+                · {filtered.length} shown
+                {outdatedCount > 0 && ` · ${outdatedCount} can update`}
+              </span>
+            )}
+          </p>
         </div>
         <PackagesToolbar
           query={query}
@@ -71,6 +90,7 @@ export const PackagesPage = () => {
           isUpgradingAll={upgradeAll.isPending}
           onRefresh={() => void refetch()}
           isFetching={isFetching}
+          filters={isWindows ? WINDOWS_FILTERS : undefined}
         />
       </header>
 
@@ -88,18 +108,31 @@ export const PackagesPage = () => {
                 onRetry={() => void refetch()}
               />
             </div>
+          ) : isWindows ? (
+            <div className="h-full min-h-0 overflow-auto">
+              <PackagesGrid
+                packages={filtered}
+                serviceNames={serviceNames}
+                onUninstall={setUninstallTarget}
+                onUpgrade={(name) => upgrade.mutate({ name })}
+                upgradingName={upgradingName}
+              />
+            </div>
           ) : (
             <PackagesTable
               packages={filtered}
               serviceNames={serviceNames}
               onSelect={setSelected}
+              showInfo
               onUninstall={setUninstallTarget}
               onUpgrade={(name) => upgrade.mutate({ name })}
               upgradingName={upgradingName}
             />
           )}
         </div>
-        {selected && <BrewInfoPanel name={selected} onClose={() => setSelected(null)} />}
+        {!isWindows && selected && (
+          <BrewInfoPanel name={selected} onClose={() => setSelected(null)} />
+        )}
       </div>
 
       <UninstallDialog

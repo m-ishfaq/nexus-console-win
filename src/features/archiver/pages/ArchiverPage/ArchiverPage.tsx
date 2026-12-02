@@ -61,9 +61,9 @@ export const ArchiverPage = () => {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
         <div>
-          <h1 className="text-lg font-semibold text-fg">Claude Chats</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-fg">Claude Chats</h1>
           <p className="text-sm text-fg-muted tabular-nums">{subtitle}</p>
         </div>
         <Button

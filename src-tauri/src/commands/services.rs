@@ -1,3 +1,5 @@
+// macOS-only internals still compiled on Windows to keep the command surface stable.
+#![cfg_attr(windows, allow(dead_code))]
 use crate::brew::{brew_error, run_brew, BrewLock, BREW_BUSY_MSG};
 use crate::context::AppContext;
 use crate::error::{AppError, AppResult};
@@ -6,7 +8,10 @@ use std::collections::HashMap;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, State};
+#[cfg(not(windows))]
+use tauri::Manager;
+use tauri::{AppHandle, State};
+use tauri_plugin_notification::NotificationExt;
 
 #[derive(Debug, Clone, serde::Deserialize)]
 struct BrewEntry {
@@ -57,10 +62,230 @@ pub struct ServiceDto {
     pub port: Option<u16>,
     pub healthy: Option<bool>,
     pub plist: Option<String>,
+    /// Services this one depends on, when the platform reports it (SCM on
+    /// Windows). `null` when the platform has no such metadata.
+    pub depends_on: Option<Vec<String>>,
+}
+
+#[cfg(windows)]
+fn to_dto(s: crate::platform::ServiceInfo) -> ServiceDto {
+    ServiceDto {
+        name: s.name,
+        status: s.status,
+        pid: s.pid,
+        cpu: s.cpu,
+        memory_bytes: s.memory_bytes,
+        uptime_secs: s.uptime_secs,
+        port: s.port,
+        healthy: s.healthy,
+        plist: s.plist,
+        depends_on: s.depends_on,
+    }
+}
+
+#[cfg(windows)]
+fn homebrew_unsupported<T>() -> AppResult<T> {
+    Err(AppError::NotFound(
+        "Homebrew is not available on Windows. Package management arrives with the \
+         Winget / Chocolatey / Scoop adapters."
+            .into(),
+    ))
+}
+
+/// Windows: SCM + XAMPP services, mapped onto the same DTO the UI already
+/// understands. No Homebrew, no launchctl.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn list_services(
+    _ctx: State<'_, AppContext>,
+    with_stats: bool,
+    _app: AppHandle,
+) -> AppResult<Vec<ServiceDto>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::platform::windows::services::list(with_stats)
+            .map(|rows| rows.into_iter().map(to_dto).collect())
+    })
+    .await
+    .map_err(|e| AppError::Shell(format!("service task failed: {e}")))?
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn start_service(
+    name: String,
+    _linked: bool,
+    _ctx: State<'_, AppContext>,
+    app: AppHandle,
+) -> AppResult<()> {
+    let started = tauri::async_runtime::spawn_blocking({
+        let name = name.clone();
+        move || crate::platform::windows::services::start(&name)
+    })
+    .await
+    .map_err(|e| AppError::Shell(format!("service task failed: {e}")))?;
+    if started.is_ok() {
+        // Show native Windows notification
+        let _ = app
+            .notification()
+            .builder()
+            .title("Nexus")
+            .body(format!("Service started: {name}"))
+            .show();
+        crate::commands::activity::record(
+            &app,
+            crate::commands::activity::Category::Service,
+            "Service started",
+            &name,
+        );
+    }
+    started
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn stop_service(
+    name: String,
+    _ctx: State<'_, AppContext>,
+    app: AppHandle,
+) -> AppResult<()> {
+    let stopped = tauri::async_runtime::spawn_blocking({
+        let name = name.clone();
+        move || crate::platform::windows::services::stop(&name)
+    })
+    .await
+    .map_err(|e| AppError::Shell(format!("service task failed: {e}")))?;
+    if stopped.is_ok() {
+        // Show native Windows notification
+        let _ = app
+            .notification()
+            .builder()
+            .title("Nexus")
+            .body(format!("Service stopped: {name}"))
+            .show();
+        crate::commands::activity::record(
+            &app,
+            crate::commands::activity::Category::Service,
+            "Service stopped",
+            &name,
+        );
+    }
+    stopped
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn restart_service(
+    name: String,
+    _linked: bool,
+    _ctx: State<'_, AppContext>,
+    _app: AppHandle,
+) -> AppResult<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::platform::windows::services::restart(&name))
+        .await
+        .map_err(|e| AppError::Shell(format!("service task failed: {e}")))?
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn redis_service_action(action: String, name: String) -> AppResult<()> {
+    crate::platform::windows::services::redis_service_action(&action, &name)
+}
+
+/// Runs one refused start/stop/restart behind a single UAC prompt. The frontend
+/// only calls this after the unelevated attempt returned `forbidden`, so the app
+/// never asks for administrator rights speculatively (D-007).
+#[cfg(windows)]
+#[tauri::command]
+pub async fn service_action_elevated(name: String, action: String) -> AppResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = crate::platform::windows::elevate::ServiceAction::parse(&action)?;
+        crate::platform::windows::elevate::run(action, &name)
+    })
+    .await
+    .map_err(|e| AppError::Shell(format!("elevation task failed: {e}")))?
+}
+
+/// Registry vs ephemeral has no Windows analog yet — starting a service is
+/// always persistent here, so this is a no-op rather than a lie.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn set_link_intent(
+    _name: String,
+    _linked: bool,
+    _ctx: State<'_, AppContext>,
+    _app: AppHandle,
+) -> AppResult<()> {
+    Ok(())
+}
+
+/// Windows: `winget install --id <id>`. Returns the id that was installed.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn install_formula(
+    name: String,
+    _ctx: State<'_, AppContext>,
+    _app: AppHandle,
+) -> AppResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::platform::windows::packages::install(&name)?;
+        Ok(name)
+    })
+    .await
+    .map_err(|e| AppError::Shell(format!("winget task failed: {e}")))?
+}
+
+/// Windows: `winget search <query>` → the package ids the UI can install.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn search_formulae(query: String, _ctx: State<'_, AppContext>) -> AppResult<Vec<String>> {
+    if query.is_empty() || query.len() > 64 {
+        return Err(AppError::InvalidName("invalid search query".into()));
+    }
+    tauri::async_runtime::spawn_blocking(move || crate::platform::windows::packages::search(&query))
+        .await
+        .map_err(|e| AppError::Shell(format!("winget task failed: {e}")))?
+}
+
+/// winget has no cheap "all published versions" query, and inventing one would
+/// be worse than saying so.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn formula_versions(
+    _name: String,
+    _ctx: State<'_, AppContext>,
+) -> AppResult<Vec<String>> {
+    Err(AppError::NotFound(
+        "winget does not expose a version list — it always installs the latest".into(),
+    ))
+}
+
+/// Windows: uninstall through winget, behind the same native confirm as every
+/// other destructive action (AGENTS: confirmation gates live in Rust).
+#[cfg(windows)]
+#[tauri::command]
+pub async fn uninstall_formula(
+    name: String,
+    _ignore_dependents: bool,
+    _ctx: State<'_, AppContext>,
+    app: AppHandle,
+) -> AppResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        super::confirm_action(
+            &app,
+            &format!("Uninstall {name}?"),
+            "This removes the program from Windows. Nexus does not keep a copy.",
+            "Uninstall",
+            true,
+        )?;
+        crate::platform::windows::packages::uninstall(&name)
+    })
+    .await
+    .map_err(|e| AppError::Shell(format!("winget task failed: {e}")))?
 }
 
 /// Status + pid always; cpu/mem/health only when `with_stats` (skipped off the
 /// Services tab so the sidebar badge stays cheap).
+#[cfg(not(windows))]
 /// `async` + `spawn_blocking` so brew/launchctl/ps/lsof run OFF the main thread —
 /// a plain sync command would freeze the UI on every 4s poll (jank on tab switch).
 #[tauri::command]
@@ -123,6 +348,7 @@ fn collect_services(
                 port,
                 healthy,
                 plist: e.file,
+                depends_on: None,
                 name: e.name,
                 status: e.status,
             }
@@ -247,6 +473,7 @@ fn record_intent(session: &SessionServices, name: &str, linked: bool) {
 // WebView can't paint the loader) until it returns. Same pattern as
 // `list_services` above; state is reached via AppHandle since it must be moved
 // into the 'static spawn_blocking closure.
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn start_service(
     name: String,
@@ -280,6 +507,7 @@ pub async fn start_service(
     .map_err(|e| AppError::Shell(format!("brew task failed: {e}")))?
 }
 
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn stop_service(
     name: String,
@@ -303,6 +531,7 @@ pub async fn stop_service(
     .map_err(|e| AppError::Shell(format!("brew task failed: {e}")))?
 }
 
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn restart_service(
     name: String,
@@ -329,7 +558,29 @@ pub async fn restart_service(
     .map_err(|e| AppError::Shell(format!("brew task failed: {e}")))?
 }
 
+/// macOS starts per-user launchd agents without elevation; the command exists so
+/// the IPC surface is identical on every platform, and refuses rather than
+/// pretending it did something.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn service_action_elevated(_name: String, _action: String) -> AppResult<()> {
+    Err(AppError::Forbidden(
+        "per-action elevation is only used on Windows".into(),
+    ))
+}
+
+/// The Windows-only Redis helper has no macOS analog — brew services already
+/// covers redis there. Refuses rather than silently doing nothing.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn redis_service_action(_action: String, _name: String) -> AppResult<()> {
+    Err(AppError::NotFound(
+        "Redis is managed through brew services on this platform".into(),
+    ))
+}
+
 /// Migrate a RUNNING service between start (registered) and run (ephemeral).
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn set_link_intent(
     name: String,
@@ -374,6 +625,7 @@ fn resolve_installable(brew_bin: &str, name: &str) -> AppResult<String> {
 
 /// Returns the formula that was actually installed — the card renames itself to
 /// it, since it isn't always the name that was asked for.
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn install_formula(
     name: String,
@@ -398,6 +650,7 @@ pub async fn install_formula(
 }
 
 /// `brew search <query>` → formula/cask names (headers stripped).
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn search_formulae(query: String, ctx: State<'_, AppContext>) -> AppResult<Vec<String>> {
     if query.is_empty() || query.len() > 64 {
@@ -450,6 +703,7 @@ fn pick_versions(search_out: &str, base: &str) -> Vec<String> {
 
 /// Available versions of a formula: the base + its `@version` variants
 /// (e.g. redis → [redis, redis@8.2, redis@6.2]).
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn formula_versions(name: String, ctx: State<'_, AppContext>) -> AppResult<Vec<String>> {
     validate::validate_formula(&name)?;
@@ -468,6 +722,7 @@ pub async fn formula_versions(name: String, ctx: State<'_, AppContext>) -> AppRe
     .map_err(|e| AppError::Shell(format!("brew task failed: {e}")))?
 }
 
+#[cfg(not(windows))]
 #[tauri::command]
 pub async fn uninstall_formula(
     name: String,

@@ -60,6 +60,18 @@ const serviceIntentSlice = createSlice({
         delete state.intent[from];
       }
     },
+    /** Drop every managed entry whose name is no longer discovered. Windows only:
+     * there the service list *is* what exists on the machine (SCM + XAMPP), so a
+     * stale pin would render as an eternal "Not installed" card. An empty list is
+     * ignored — a failed probe must never wipe the registry. */
+    retainManaged(state, action: PayloadAction<string[]>) {
+      if (action.payload.length === 0) return;
+      const keep = new Set(action.payload);
+      state.managed = state.managed.filter((m) => keep.has(m.formula));
+      for (const formula of Object.keys(state.intent)) {
+        if (!keep.has(formula)) delete state.intent[formula];
+      }
+    },
     removeManaged(state, action: PayloadAction<string>) {
       state.managed = state.managed.filter((m) => m.formula !== action.payload);
       delete state.intent[action.payload];
@@ -79,6 +91,7 @@ export const {
   addManaged,
   renameManaged,
   removeManaged,
+  retainManaged,
   setIntent,
   hydrateServiceIntent,
 } = serviceIntentSlice.actions;

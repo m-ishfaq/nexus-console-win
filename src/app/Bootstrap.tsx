@@ -3,10 +3,14 @@ import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { hydrateSettings } from '@/shared/state/settingsSlice';
 import { hydrateServiceIntent } from '@/shared/state/serviceIntentSlice';
 import { hydrateSessions } from '@/shared/state/sessionsSlice';
+import { hydrateProjects } from '@/shared/state/projectsSlice';
+import { hydrateNotepad } from '@/shared/state/notepadSlice';
 import { loadPersistedSettings } from '@/shared/state/settingsPersist';
 import { loadPersistedServiceIntent } from '@/shared/state/serviceIntentPersist';
 import { loadPersistedSessions } from '@/shared/state/sessionsPersist';
-import { sanitizeModules } from '@/shared/modules';
+import { loadPersistedProjects } from '@/shared/state/projectsPersist';
+import { loadPersistedNotepad } from '@/shared/state/notepadPersist';
+import { migrateModules, sanitizeModules } from '@/shared/modules';
 import { useAppContext, showMainWindow } from '@/shared/tauri';
 import { SplashScreen } from '@/shared/ui/SplashScreen';
 
@@ -24,6 +28,8 @@ const persisted = Promise.all([
   loadPersistedSettings(),
   loadPersistedServiceIntent(),
   loadPersistedSessions(),
+  loadPersistedProjects(),
+  loadPersistedNotepad(),
 ]);
 
 // The window launches hidden (tauri.conf.json `visible: false`) and is revealed
@@ -51,18 +57,23 @@ export const Bootstrap = ({ children }: PropsWithChildren) => {
   const mountedAt = useRef(Date.now());
 
   useEffect(() => {
-    void persisted.then(([settings, intent, sessions]) => {
+    void persisted.then(([settings, intent, sessions, projects, notepad]) => {
       dispatch(
         hydrateSettings({
           ...(settings ?? {}),
           // Disk is a trust boundary: drop unknown module ids, and tell "never
           // chosen" (null → first-run picker) apart from "existing install
           // without the key yet" (→ everything on, no onboarding wall).
-          enabledModules: sanitizeModules(settings?.enabledModules, settings !== null),
+          enabledModules: (() => {
+            const stored = sanitizeModules(settings?.enabledModules, settings !== null);
+            return stored && migrateModules(stored, settings?.knownModules);
+          })(),
         }),
       );
       dispatch(hydrateServiceIntent(intent ?? {}));
       dispatch(hydrateSessions(sessions ?? {}));
+      dispatch(hydrateProjects(projects ?? []));
+      dispatch(hydrateNotepad(notepad));
     });
     // First commit: splash is painted (pre-paint theme script already themed
     // the canvas) — safe to reveal the hidden window.

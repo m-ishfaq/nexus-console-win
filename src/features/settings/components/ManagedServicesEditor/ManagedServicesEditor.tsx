@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plug, Plus, Trash2 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { removeManaged } from '@/shared/state/serviceIntentSlice';
 import { Button } from '@/shared/ui/Button';
@@ -7,6 +7,7 @@ import { Button } from '@/shared/ui/Button';
 // into this chunk (defeats the per-tab lazy split).
 import { ConnectServiceModal } from '@/features/services/components/ConnectServiceModal';
 import { iconFor } from '@/features/services/components/ServiceCard';
+import { SettingsSection } from '@/features/settings/components/SettingsSection';
 
 export const ManagedServicesEditor = () => {
   const managed = useAppSelector((s) => s.serviceIntent.managed);
@@ -14,26 +15,24 @@ export const ManagedServicesEditor = () => {
   const [addOpen, setAddOpen] = useState(false);
 
   return (
-    <section className="rounded-xl border border-border bg-paper p-5 xl:col-span-2">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-semibold text-fg">Managed services</h2>
-          <p className="text-xs text-fg-muted">
-            Services Nexus keeps in view, even when they&apos;re stopped.
-          </p>
-        </div>
+    <SettingsSection
+      icon={Plug}
+      title="Managed services"
+      description="Services Nexus keeps in view, even when they're stopped."
+      className="xl:col-span-2"
+      action={
         <Button size="sm" onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4" />
           Add service
         </Button>
-      </div>
-
+      }
+    >
       {managed.length === 0 ? (
-        <p className="mt-4 rounded-lg bg-list px-4 py-8 text-center text-sm text-fg-muted">
+        <p className="rounded-lg bg-list px-4 py-8 text-center text-sm text-fg-muted">
           No managed services yet. Add one to pin it here.
         </p>
       ) : (
-        <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
           {managed.map((m) => {
             const Icon = iconFor(m.formula);
             return (
@@ -63,6 +62,6 @@ export const ManagedServicesEditor = () => {
       )}
 
       <ConnectServiceModal open={addOpen} onOpenChange={setAddOpen} />
-    </section>
+    </SettingsSection>
   );
 };

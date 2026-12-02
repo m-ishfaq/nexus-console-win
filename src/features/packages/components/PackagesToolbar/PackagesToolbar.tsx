@@ -22,6 +22,8 @@ export const PackagesToolbar = ({
   isUpgradingAll,
   onRefresh,
   isFetching,
+  filters = FILTERS,
+  showUpgradeAll = true,
 }: PackagesToolbarProps) => (
   <div className="flex flex-wrap items-center justify-end gap-2">
     <div className="relative min-w-0 flex-1 sm:flex-none">
@@ -39,10 +41,10 @@ export const PackagesToolbar = ({
     <SegmentedControl
       ariaLabel="Filter"
       value={filter}
-      options={FILTERS}
+      options={filters}
       onChange={onFilterChange}
     />
-    {outdatedCount > 0 && (
+    {showUpgradeAll && outdatedCount > 0 && (
       <Button size="sm" disabled={isUpgradingAll} onClick={onUpgradeAll}>
         <ArrowUpCircle className={cn('h-4 w-4', isUpgradingAll && 'animate-spin')} />
         Upgrade all ({outdatedCount})
