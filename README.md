@@ -39,8 +39,10 @@ The app is split into areas. Most are optional modules you can turn on or off.
 
 ### Dashboard
 
-Live CPU, memory, disk and process counts, a service summary, runtime versions (Node,
-Python, PHP, Git, Rust, …) and quick actions. This is the landing page.
+Live CPU, memory, disk, process, listener and service counts as a compact meter row, each
+with a sparkline of its recent history, beside a divided services list and a quick-action
+rail. Runtime versions (Node, Python, PHP, Git, Rust, …) follow below. Cards can be dragged
+into your preferred order and stay there. This is the landing page.
 
 ### Projects and Profiles
 
@@ -83,6 +85,18 @@ instead of a fake empty list.
   Credential Manager — never in a JSON file and never returned over IPC. PostgreSQL
   connections browse tables and rows through the protocol client, with no `psql` needed.
 
+### Vault
+
+- Logins, API keys and URLs in one searchable list: title, username, password, URL, notes
+  and tags.
+- Each password is held by **Windows Credential Manager** (macOS Keychain on the upstream
+  build), keyed by entry id; the list never receives a password, only whether one exists.
+- Reveal for 15 seconds or copy with a 30-second clipboard auto-clear. Passwords copied this
+  way are marked sensitive so Windows keeps them out of clipboard history and cloud sync.
+- A local generator with adjustable length and uppercase/lowercase/numbers/symbols.
+- Encrypted export/import (Argon2id + AES-256-GCM under a passphrase you choose) for backup
+  and moving to another machine.
+
 ### Agents Chat
 
 One list of conversations from Claude Code, OpenCode, Qoder, Freebuff and Cursor, with a
@@ -120,7 +134,8 @@ mangling them. Find/replace, zoom, word wrap and keyboard shortcuts included.
 
 A real ConPTY terminal (PowerShell 7 when installed, else Windows PowerShell) in a
 drawer. Closing the window hides the app to the system tray and keeps services running;
-quit from the tray to stop everything. Desktop notifications are available.
+use **Quit Nexus** at the bottom of the sidebar (or Ctrl+Shift+Q) to exit fully.
+Desktop notifications are available.
 
 ## Requirements
 
@@ -186,8 +201,9 @@ because `.cargo/config.toml` redirects the target directory (see
 [docs/STORAGE.md](docs/STORAGE.md)). The build embeds the frontend; it does not need a
 dev server. The installer is current-user, with a WebView2 bootstrapper when needed.
 
-> The app is single-instance and stays alive in the tray. Quit it from the tray before
-> launching a newly built exe, or you will keep seeing the old build.
+> The app is single-instance and stays alive in the tray. Quit it from the sidebar's
+> **Quit Nexus** button (or the tray menu) before launching a newly built exe, or you will
+> keep seeing the old build.
 
 ## Everyday commands
 
@@ -212,7 +228,8 @@ tests, clippy and `cargo test` on push. CI runs the same set on macOS **and** Wi
   data directory (`%APPDATA%\com.vss.nexusconsole`).
 - Activity is appended to `activity.jsonl` there; project run logs go to `logs/`;
   configuration and environment snapshots go to `backups/`.
-- Saved database passwords live in **Windows Credential Manager**, not on disk.
+- Saved database passwords live in **Windows Credential Manager**, not on disk. Vault entry
+  metadata lives in `credentials.json`; the passwords themselves are in the same OS vault.
 - Source code and git stay wherever you cloned the repo.
 
 ## Privacy
@@ -244,7 +261,12 @@ development with C++**, then open a new terminal.
 which downloads the bootstrapper.
 
 **A second launch does nothing.** That is by design: single-instance focuses the running
-window. To replace a build, quit from the tray first.
+window. To replace a build, quit from the sidebar's **Quit Nexus** button or the tray first.
+
+**Closing the window does not quit.** The X hides Nexus in the tray so terminals and
+services keep running. Use the sidebar's **Quit Nexus** button, Ctrl+Shift+Q, or the tray's
+**Quit Nexus Console** item to exit the process. Windows 11 may keep the tray icon in the
+overflow (the `^` chevron) until you pin it.
 
 **UAC prompt appears for a service action.** Elevation is requested per action, after the
 unelevated attempt was refused. Decline and nothing changes. Bulk actions do not elevate.
@@ -260,8 +282,8 @@ the app. The Packages page reports the missing CLI instead of inventing a packag
 scripts. If execution policy blocks them, the affected page reports the error; the app
 does not bypass policy.
 
-**I need a clean slate.** Quit from the tray, then remove
-`%APPDATA%\com.vss.nexusconsole`. This deletes settings, logs and backups, not your
+**I need a clean slate.** Quit from the sidebar's **Quit Nexus** button or the tray, then
+remove `%APPDATA%\com.vss.nexusconsole`. This deletes settings, logs and backups, not your
 projects.
 
 **Hook failure blocking an urgent commit.** `LEFTHOOK=0 git commit …` skips the hooks. CI

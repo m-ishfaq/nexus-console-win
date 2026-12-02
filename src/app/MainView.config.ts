@@ -19,6 +19,9 @@ export const PAGES: Record<Tab, ComponentType> = {
   cursor: lazy(() => import('@/features/cursor').then((m) => ({ default: m.CursorPage }))),
   docker: lazy(() => import('@/features/docker').then((m) => ({ default: m.DockerPage }))),
   databases: lazy(() => import('@/features/databases').then((m) => ({ default: m.DatabasesPage }))),
+  credentials: lazy(() =>
+    import('@/features/credentials').then((m) => ({ default: m.CredentialsPage })),
+  ),
   chats: lazy(() => import('@/features/chats').then((m) => ({ default: m.ChatsPage }))),
   profiles: lazy(() => import('@/features/profiles').then((m) => ({ default: m.ProfilesPage }))),
   activity: lazy(() => import('@/features/activity').then((m) => ({ default: m.ActivityPage }))),

@@ -38,7 +38,15 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 # Native NSAlert confirms for destructive ops — the gate lives in Rust, so the
 # frontend can't bypass it.
 tauri-plugin-dialog = "2"
+# Clipboard writes for the vault's copy buttons (cleared again by the UI).
+tauri-plugin-clipboard-manager = "2"
 postgres = { version = "0.19", default-features = false }
+# Vault export/import: Argon2id derives the key, AES-256-GCM seals the payload,
+# OsRng feeds the password generator, zeroize wipes derived key material.
+argon2 = "0.5"
+aes-gcm = "0.10"
+rand = "0.8"
+zeroize = "1"
 # Database credentials live in the OS vault (Windows Credential Manager /
 # macOS Keychain), never in a JSON file and never in a process argument.
 [target.'cfg(windows)'.dependencies.keyring]

@@ -218,6 +218,12 @@ impl PtyManager {
         Ok(())
     }
 
+    /// How many shells are open. Used by the quit confirmation to say what a
+    /// real quit would close — never to make a decision on its own.
+    pub fn count(&self) -> usize {
+        self.sessions.lock().map(|map| map.len()).unwrap_or(0)
+    }
+
     /// Kill every live PTY (called on app quit so no children are orphaned).
     pub fn kill_all(&self) {
         if let Ok(mut map) = self.sessions.lock() {

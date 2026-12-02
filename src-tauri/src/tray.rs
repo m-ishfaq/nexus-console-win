@@ -172,7 +172,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     // Monochrome template glyph — macOS auto-tints it white/black for the menu bar
     // (like every native menu-bar app), instead of the colorful app icon.
     if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png")) {
-        builder = builder.icon(icon).icon_as_template(true);
+        builder = builder.icon_templated(icon);
     }
     builder.build(app)?;
     Ok(())

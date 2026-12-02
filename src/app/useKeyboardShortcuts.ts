@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import { useVisibleTabs } from '@/shared/modules';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setActiveTab } from '@/shared/state/uiSlice';
 import { setDrawerOpen, toggleMaximized } from '@/shared/state/terminalsSlice';
+import { quitApp } from '@/shared/tauri';
 
 /** Global macOS-style shortcuts: Cmd+1..N switch tabs in sidebar order, Cmd+,
  * opens Settings (the standard "Preferences" shortcut), Cmd+F focuses the active
@@ -26,6 +28,15 @@ export function useKeyboardShortcuts(): void {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+Shift+Q quits for real; the window's X only hides Nexus to the
+      // tray. Not plain Ctrl+Q — inside a shell that is XON/XOFF.
+      if (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'q') {
+        e.preventDefault();
+        void quitApp().catch((error) => {
+          toast.error(error instanceof Error ? error.message : 'Could not quit Nexus Console');
+        });
+        return;
+      }
       // Windows parity: Ctrl+` toggles the terminal, Ctrl+Shift+` maximizes it.
       // Skipped while typing, so a shell or Notepad never loses a keystroke.
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === '`') {

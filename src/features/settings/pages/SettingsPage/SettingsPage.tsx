@@ -161,6 +161,7 @@ export const SettingsPage = () => {
                 {[
                   ['Ctrl + `', 'Show or hide the terminal panel'],
                   ['Ctrl + Shift + `', 'Maximize or restore the terminal'],
+                  ['Ctrl + Shift + Q', 'Quit Nexus completely (the window X only hides it)'],
                   ['Ctrl + N / Ctrl + W', 'Notepad: new tab / close tab'],
                   ['Ctrl + Tab', 'Notepad: next tab (Shift for previous)'],
                   ['Ctrl + S / Ctrl + O', 'Notepad: save / open files'],

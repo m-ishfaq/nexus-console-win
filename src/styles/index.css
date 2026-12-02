@@ -86,27 +86,6 @@
   background-color: var(--color-fg-subtle);
 }
 
-/* Determinate meter (metric cards): a real <progress> element restyled with the
-   accent gradient, so the markup stays semantic. */
-.nx-meter {
-  appearance: none;
-  width: 100%;
-  height: 6px;
-  border: 0;
-  border-radius: 9999px;
-  overflow: hidden;
-  background-color: var(--color-list);
-}
-.nx-meter::-webkit-progress-bar {
-  background-color: var(--color-list);
-  border-radius: 9999px;
-}
-.nx-meter::-webkit-progress-value {
-  border-radius: 9999px;
-  background-image: linear-gradient(90deg, var(--color-accent), var(--color-accent-2));
-  transition: width 400ms var(--ease-standard);
-}
-
 /* Native-feel enter/exit for Radix popovers + dialogs (unlayered so they win).
    Driven by Radix data-state; exit plays because Radix delays unmount for it. */
 @keyframes nx-pop-in {

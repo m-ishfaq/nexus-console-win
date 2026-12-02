@@ -1,10 +1,14 @@
-import { Boxes } from 'lucide-react';
+import { Power } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import { toast } from 'sonner';
+import logo from '@/assets/logo.png';
+import { quitApp } from '@/shared/tauri';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setActiveTab } from '@/shared/state/uiSlice';
 import { useModuleEnabled, useVisibleNav } from '@/shared/modules';
 import { cn } from '@/shared/lib/cn';
 import { ServicesBadge } from './ServicesBadge';
+import { groupNav } from './Sidebar.groups';
 
 export const Sidebar = () => {
   const activeTab = useAppSelector((s) => s.ui.activeTab);
@@ -12,20 +16,31 @@ export const Sidebar = () => {
   const reduce = useReducedMotion();
   // Nav comes from the module registry — the only definition of which tabs exist.
   const navItems = useVisibleNav();
+  const sections = groupNav(navItems);
   const homebrewOn = useModuleEnabled('homebrew');
 
+  const quit = () => {
+    // Cancelling the native confirmation resolves false — that is not an error.
+    void quitApp().catch((error) => {
+      toast.error(error instanceof Error ? error.message : 'Could not quit Nexus Console');
+    });
+  };
+
   return (
-    // min-h-0 + overflow on the nav is what keeps every item reachable on a
-    // short window; without it the list is simply clipped and unreachable.
-    <aside className="flex h-full min-h-0 w-60 shrink-0 flex-col gap-6 border-r border-border/80 bg-paper/75 p-4 backdrop-blur-2xl">
+    // min-h-0 on the nav is what keeps every group reachable on a short window
+    // without pushing the footer out of view. The footer is sibling to the
+    // scroll area, never inside it.
+    <aside className="flex h-full min-h-0 w-60 shrink-0 flex-col border-r border-border/80 bg-paper/75 p-4 backdrop-blur-2xl">
       {/* pt-8 clears the inset traffic lights (overlay titlebar); drag-region
           "deep" makes the logo/title draggable too — interactive children still
           work normally, only this element's own background + non-interactive
           children become drag handles. */}
-      <div data-tauri-drag-region="deep" className="flex shrink-0 items-center gap-3 px-2 pt-8">
-        <div className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-linear-to-br from-accent to-accent-2 text-white shadow-glow">
-          <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-white/50" />
-          <Boxes className="h-5 w-5" />
+      <div
+        data-tauri-drag-region="deep"
+        className="mb-4 flex shrink-0 items-center gap-3 px-1 pt-8"
+      >
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl shadow-sm ring-1 ring-border/70">
+          <img src={logo} alt="" draggable={false} className="h-full w-full object-cover" />
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold tracking-tight text-fg">Nexus Console</p>
@@ -35,45 +50,79 @@ export const Sidebar = () => {
         </div>
       </div>
 
-      <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1 pb-2">
-        {navItems.map(({ tab, label, icon: Icon }) => {
-          const isActive = tab === activeTab;
-          return (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => dispatch(setActiveTab(tab))}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                isActive ? 'text-accent' : 'text-fg-muted hover:bg-list/80 hover:text-fg',
-              )}
-            >
-              {/* Shared-layout pill glides between items on selection; the hairline
-                  rail on its left edge is the signature accent cue. */}
-              {isActive && (
-                <motion.span
-                  aria-hidden
-                  layoutId="sidebar-active"
-                  className="absolute inset-0 rounded-lg bg-linear-to-r from-accent-soft to-accent-2-soft ring-1 ring-accent/20"
-                  transition={
-                    reduce ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 40 }
-                  }
-                />
-              )}
-              {isActive && (
-                <span
-                  aria-hidden
-                  className="absolute top-1/2 -left-4 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-linear-to-b from-accent to-accent-2"
-                />
-              )}
-              <Icon className="relative z-10 h-4 w-4" />
-              <span className="relative z-10 flex-1 text-left">{label}</span>
-              {tab === 'services' && homebrewOn && <ServicesBadge />}
-            </button>
-          );
-        })}
+      <nav className="min-h-0 flex-1 overflow-y-auto pr-1">
+        {sections.map((section, index) => (
+          <div
+            key={section.id}
+            className={cn(
+              section.id === 'settings'
+                ? 'mt-4 border-t border-border/70 pt-3'
+                : index > 0 && 'mt-5',
+            )}
+          >
+            {section.label && (
+              <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-[0.09em] text-fg-subtle uppercase">
+                {section.label}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {section.items.map(({ tab, label, icon: Icon }) => {
+                const isActive = tab === activeTab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => dispatch(setActiveTab(tab))}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors',
+                      isActive ? 'text-accent' : 'text-fg-muted hover:bg-list/80 hover:text-fg',
+                    )}
+                  >
+                    {/* Shared-layout pill glides between items on selection; the hairline
+                        rail on its left edge is the signature accent cue. */}
+                    {isActive && (
+                      <motion.span
+                        aria-hidden
+                        layoutId="sidebar-active"
+                        className="absolute inset-0 rounded-lg bg-linear-to-r from-accent-soft to-accent-2-soft ring-1 ring-accent/20"
+                        transition={
+                          reduce ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 40 }
+                        }
+                      />
+                    )}
+                    {isActive && (
+                      <span
+                        aria-hidden
+                        className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-linear-to-b from-accent to-accent-2"
+                      />
+                    )}
+                    <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                    <span className="relative z-10 flex-1 truncate text-left">{label}</span>
+                    {tab === 'services' && homebrewOn && <ServicesBadge />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
+
+      {/* The window's X hides Nexus in the tray; this is the one control that
+          really exits. Pinned outside the scroll area so it is always reachable —
+          Windows hides new tray icons in the overflow by default. */}
+      <div className="mt-3 shrink-0 border-t border-border/70 pt-3">
+        <button
+          type="button"
+          onClick={quit}
+          title="Quit Nexus Console completely (Ctrl+Shift+Q)"
+          aria-label="Quit Nexus Console completely (Ctrl+Shift+Q)"
+          className="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-fg-muted transition-colors hover:bg-danger-soft hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Power className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="flex-1 text-left">Quit Nexus</span>
+        </button>
+      </div>
     </aside>
   );
 };

@@ -42,6 +42,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let ctx = context::discover();
             let brew_bin = ctx.brew_bin.clone();
@@ -97,6 +98,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::confirm_bulk,
             commands::trust_tap,
+            commands::app::quit_app,
             commands::context::get_app_context,
             commands::system::get_system_metrics,
             commands::doctor::doctor_scan,
@@ -160,6 +162,13 @@ pub fn run() {
             commands::database_connections::database_connection_databases,
             commands::database_connections::database_connection_tables,
             commands::database_connections::database_connection_rows,
+            commands::credentials::credentials_list,
+            commands::credentials::credential_save,
+            commands::credentials::credential_delete,
+            commands::credentials::credential_reveal,
+            commands::credentials::credential_generate,
+            commands::credentials::credential_export,
+            commands::credentials::credential_import,
             commands::profiles::profiles_list,
             commands::profiles::profiles_create,
             commands::profiles::profiles_update,

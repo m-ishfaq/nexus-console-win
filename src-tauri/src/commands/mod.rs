@@ -11,8 +11,10 @@ pub mod system;
 pub mod vscode;
 
 pub mod activity;
+pub mod app;
 pub mod chats;
 pub mod config;
+pub mod credentials;
 pub mod cursor;
 pub mod database;
 pub mod database_connections;

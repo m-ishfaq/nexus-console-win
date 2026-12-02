@@ -16,6 +16,7 @@ export const TABS = [
   'cursor',
   'docker',
   'databases',
+  'credentials',
   'chats',
   'profiles',
   'activity',

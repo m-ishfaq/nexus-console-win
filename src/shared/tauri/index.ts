@@ -5,6 +5,7 @@ export { IpcError, type IpcErrorKind } from './ipc-error';
 export { useIpcEvent } from './events';
 export { bindFocusManager } from './focus';
 export { showMainWindow } from './window';
+export { quitApp } from './quit';
 export { openPty, writePty, resizePty, killPty, type PtyEvent, type PtyOpenParams } from './pty';
 export { notifyCrash, setTrayTitle, setTrayServices } from './notify';
 export { useAppContext, appContextQueryKey } from './context';
