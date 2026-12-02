@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HardDrive, Play, Power, RefreshCw, Square, TerminalSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmBulk } from '@/shared/tauri';
+import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { ErrorPanel } from '@/shared/ui/ErrorPanel';
@@ -18,6 +19,9 @@ const chipStatus = (state: string) => {
   if (state === 'Stopped') return 'stopped' as const;
   return 'starting' as const;
 };
+
+const statCard =
+  'flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1';
 
 export const WslPage = () => {
   const { data, isPending, isError, error, refetch, isFetching } = useWslStatus();
@@ -64,16 +68,24 @@ export const WslPage = () => {
 
   const distros = data?.distros ?? [];
   const running = distros.filter((d) => d.state === 'Running').length;
+  const stopped = distros.filter((d) => d.state === 'Stopped').length;
+  const transitional = distros.length - running - stopped;
+  const defaultDistro = distros.find((d) => d.isDefault);
 
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">WSL</h1>
-          <p className="text-sm text-fg-muted">
-            Linux distros on this machine, read from <code>wsl.exe</code>
-            {data?.version ? ` · WSL ${data.version}` : ''}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-2-soft text-accent-2 shadow-xs">
+            <TerminalSquare className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">WSL</h1>
+            <p className="truncate text-sm text-fg-muted">
+              Linux distros on this machine, read from <code>wsl.exe</code>
+              {data?.version ? ` · WSL ${data.version}` : ''}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -82,7 +94,7 @@ export const WslPage = () => {
             onClick={() => void refetch()}
             disabled={isFetching}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
+            <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} /> Refresh
           </Button>
           <Button
             variant="dangerOutline"
@@ -95,7 +107,53 @@ export const WslPage = () => {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5">
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Distros
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{distros.length}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Running
+            </dt>
+            <dd className="text-sm font-semibold text-running tabular-nums">{running}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Stopped
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{stopped}</dd>
+          </div>
+          {transitional > 0 && (
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Transitional
+              </dt>
+              <dd className="text-sm font-semibold text-warn tabular-nums">{transitional}</dd>
+            </div>
+          )}
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Default
+            </dt>
+            <dd className="text-sm font-semibold text-accent tabular-nums">
+              {defaultDistro?.name ?? '—'}
+            </dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">WSL</dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{data?.version ?? '—'}</dd>
+          </div>
+        </dl>
+        <p className="hidden text-[11px] text-fg-subtle lg:block">
+          Start launches a shell inside the distro · shutdown stops the whole WSL VM.
+        </p>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-6">
         {isPending ? (
           <div className="flex h-full items-center justify-center">
             <Spinner />
@@ -107,102 +165,125 @@ export const WslPage = () => {
             onRetry={() => void refetch()}
           />
         ) : !data?.cliAvailable ? (
-          <EmptyState
-            icon={<HardDrive className="h-8 w-8" />}
-            title="WSL isn't installed"
-            description="wsl.exe was not found on this machine. Install it from an elevated terminal with “wsl --install”, then refresh."
-          />
+          <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
+            <EmptyState
+              icon={<HardDrive className="h-8 w-8" />}
+              title="WSL isn't installed"
+              description="wsl.exe was not found on this machine. Install it from an elevated terminal with “wsl --install”, then refresh."
+            />
+          </div>
         ) : data.error ? (
           <div className="rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-warn">
             <p className="font-medium">wsl.exe reported a problem</p>
             <p className="mt-1 text-fg-muted">{data.error}</p>
           </div>
         ) : distros.length === 0 ? (
-          <EmptyState
-            icon={<HardDrive className="h-8 w-8" />}
-            title="No distros installed"
-            description="WSL is present but has no distributions. Add one with “wsl --install -d Ubuntu”."
-          />
+          <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
+            <EmptyState
+              icon={<HardDrive className="h-8 w-8" />}
+              title="No distros installed"
+              description="WSL is present but has no distributions. Add one with “wsl --install -d Ubuntu”."
+            />
+          </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h2 className="text-sm font-semibold text-fg">
+            <div className="flex items-center justify-between border-b border-border bg-list/30 px-4 py-2">
+              <h2 className="text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
                 Distros
-                <span className="ml-2 font-normal text-fg-subtle tabular-nums">
-                  {running} of {distros.length} running
-                </span>
               </h2>
+              <span className="text-[11px] text-fg-subtle tabular-nums">
+                {running} of {distros.length} running
+              </span>
             </div>
             <ul>
-              {distros.map((distro) => (
-                <li
-                  key={distro.name}
-                  className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-0"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium text-fg">{distro.name}</span>
-                      {distro.isDefault && (
-                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
-                          default
-                        </span>
-                      )}
-                      {distro.version != null && (
-                        <span className="rounded-full bg-list px-2 py-0.5 text-[11px] text-fg-muted">
-                          WSL {distro.version}
-                        </span>
-                      )}
+              {distros.map((distro) => {
+                const isRunning = distro.state === 'Running';
+                return (
+                  <li
+                    key={distro.name}
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 transition-colors last:border-0 hover:bg-list/30"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1',
+                          isRunning
+                            ? 'bg-running-soft text-running ring-running/20'
+                            : 'bg-list text-fg-muted ring-border',
+                        )}
+                      >
+                        <TerminalSquare className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-fg">
+                            {distro.name}
+                          </span>
+                          {distro.isDefault && (
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                              default
+                            </span>
+                          )}
+                          <StatusChip status={chipStatus(distro.state)} />
+                          {distro.version != null && (
+                            <span className="rounded-full bg-list px-2 py-0.5 text-[11px] text-fg-muted">
+                              WSL {distro.version}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs text-fg-subtle">
+                          {distro.state}
+                          {distro.state !== 'Running' && distro.state !== 'Stopped'
+                            ? ' — WSL reports a transitional state'
+                            : ''}
+                        </p>
+                      </div>
                     </div>
-                    <p className="mt-0.5 text-xs text-fg-subtle">
-                      {distro.state}
-                      {distro.state !== 'Running' && distro.state !== 'Stopped'
-                        ? ' — WSL reports a transitional state'
-                        : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StatusChip status={chipStatus(distro.state)} />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={pendingName === distro.name}
-                      onClick={() => void act(distro, 'start')}
-                    >
-                      <Play className="h-3.5 w-3.5" /> Start
-                    </Button>
-                    <Button
-                      variant="dangerGhost"
-                      size="sm"
-                      disabled={distro.state !== 'Running' || pendingName === distro.name}
-                      onClick={() => void act(distro, 'terminate')}
-                    >
-                      <Square className="h-3.5 w-3.5" /> Terminate
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Open a terminal in ${distro.name}`}
-                      onClick={() =>
-                        dispatch(
-                          openTerminal({
-                            formula: `wsl:${distro.name}`,
-                            title: distro.name,
-                            kind: 'cli',
-                          }),
-                        )
-                      }
-                    >
-                      <TerminalSquare className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </li>
-              ))}
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={pendingName === distro.name}
+                        onClick={() => void act(distro, 'start')}
+                      >
+                        <Play className="h-3.5 w-3.5" /> Start
+                      </Button>
+                      <Button
+                        variant="dangerGhost"
+                        size="sm"
+                        disabled={!isRunning || pendingName === distro.name}
+                        onClick={() => void act(distro, 'terminate')}
+                      >
+                        <Square className="h-3.5 w-3.5" /> Terminate
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Open a terminal in ${distro.name}`}
+                        title={`Open a terminal in ${distro.name}`}
+                        onClick={() =>
+                          dispatch(
+                            openTerminal({
+                              formula: `wsl:${distro.name}`,
+                              title: distro.name,
+                              kind: 'cli',
+                            }),
+                          )
+                        }
+                      >
+                        <TerminalSquare className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
 
         {data?.cliAvailable && (
-          <p className="mt-4 text-xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             “Start” launches a short-lived shell inside the distro — WSL marks a distro Running
             while it has processes. Disk size and path translation are not shown yet.
           </p>

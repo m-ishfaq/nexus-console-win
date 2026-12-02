@@ -1,7 +1,15 @@
 import { ChevronRight, Database } from 'lucide-react';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
+import { cn } from '@/shared/lib/cn';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import type { DatabaseEntry } from '../../lib/databaseEntries';
+
+const ENGINE_TONE: Record<string, string> = {
+  SQLite: 'bg-accent-2-soft text-accent-2',
+  MySQL: 'bg-warn-soft text-warn',
+  PostgreSQL: 'bg-accent-soft text-accent',
+  MongoDB: 'bg-running-soft text-running',
+};
 
 /** Every database on this machine in one list — SQLite files and databases
  * inside the local MySQL/MongoDB/PostgreSQL servers — with its engine type. */
@@ -32,7 +40,7 @@ export const DatabaseList = ({
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <thead>
-          <tr className="border-b border-border text-left text-xs text-fg-subtle">
+          <tr className="border-b border-border bg-list/30 text-left text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
             <th className="px-4 py-2 font-medium">Database</th>
             <th className="px-3 py-2 font-medium">Type</th>
             <th className="px-3 py-2 text-right font-medium">Tables</th>
@@ -49,32 +57,62 @@ export const DatabaseList = ({
                 key={entry.key}
                 onClick={() => onSelect(entry)}
                 aria-selected={isSelected}
-                className={`cursor-pointer border-b border-border last:border-b-0 ${
-                  isSelected ? 'bg-list' : 'hover:bg-list/60'
-                }`}
+                className={cn(
+                  'cursor-pointer border-b border-border transition-colors last:border-b-0',
+                  isSelected ? 'bg-accent-soft/40' : 'hover:bg-list/40',
+                )}
               >
-                <td className="max-w-0 px-4 py-2">
-                  <p className="truncate text-fg">{entry.name}</p>
-                  <p className="truncate font-mono text-xs text-fg-subtle" title={entry.source}>
-                    {entry.source}
-                  </p>
+                <td className="max-w-0 px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    {isSelected && (
+                      <span aria-hidden className="h-4 w-0.5 shrink-0 rounded bg-accent" />
+                    )}
+                    <div className="min-w-0">
+                      <p
+                        className={cn(
+                          'truncate',
+                          isSelected ? 'font-medium text-accent' : 'text-fg',
+                        )}
+                      >
+                        {entry.name}
+                      </p>
+                      <p className="truncate font-mono text-xs text-fg-subtle" title={entry.source}>
+                        {entry.source}
+                      </p>
+                    </div>
+                  </div>
                 </td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <span className="rounded-md border border-border bg-list px-1.5 py-0.5 text-xs text-fg-muted">
+                <td className="px-3 py-2.5 whitespace-nowrap">
+                  <span
+                    className={cn(
+                      'rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                      ENGINE_TONE[entry.engine] ?? 'bg-list text-fg-muted',
+                    )}
+                  >
                     {entry.engine}
                   </span>
                 </td>
-                <td className="px-3 py-2 text-right text-fg-muted tabular-nums">
+                <td className="px-3 py-2.5 text-right text-fg-muted tabular-nums">
                   {entry.tables ?? '—'}
                 </td>
-                <td className="px-3 py-2 text-right text-fg-muted tabular-nums">
+                <td className="px-3 py-2.5 text-right text-fg-muted tabular-nums">
                   {formatBytes(entry.sizeBytes)}
                 </td>
-                <td className="px-3 py-2 text-right text-xs text-fg-subtle tabular-nums">
+                <td
+                  className="px-3 py-2.5 text-right text-xs text-fg-subtle tabular-nums"
+                  title={
+                    entry.modifiedMs != null
+                      ? new Date(entry.modifiedMs).toLocaleString()
+                      : undefined
+                  }
+                >
                   {entry.modifiedMs != null ? formatRelative(entry.modifiedMs) : '—'}
                 </td>
-                <td className="px-2 py-2 text-fg-subtle">
-                  <ChevronRight className="h-4 w-4" aria-hidden />
+                <td className="px-2 py-2.5 text-fg-subtle">
+                  <ChevronRight
+                    className={cn('h-4 w-4', isSelected && 'text-accent')}
+                    aria-hidden
+                  />
                 </td>
               </tr>
             );

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { LayoutGrid, Play, Plus, Square } from 'lucide-react';
+import { LayoutGrid, Play, Plus, ServerCog, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setCardOrder } from '@/shared/state/settingsSlice';
@@ -53,6 +53,11 @@ export const ServicesPage = () => {
 
   const runningServices = useMemo(() => services.filter(isRunning), [services]);
   const startableServices = useMemo(() => services.filter(isStartable), [services]);
+  const stoppedCount = services.filter((s) => s.status === 'stopped').length;
+  const notInstalledCount = services.filter((s) => s.status === 'notInstalled').length;
+  const linkedCount = services.filter(
+    (s) => s.status !== 'notInstalled' && s.linkState === 'linked',
+  ).length;
   // "Start all" only when nothing is running (everything's off); otherwise
   // "Stop all" is the relevant global action.
   const allStopped = runningServices.length === 0 && startableServices.length > 0;
@@ -88,9 +93,19 @@ export const ServicesPage = () => {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Services</h1>
-          <p className="text-sm text-fg-muted">Manage your local services</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <ServerCog className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Services</h1>
+            <p className="truncate text-sm text-fg-muted tabular-nums">
+              {isPending
+                ? 'Reading services…'
+                : `${services.length} service${services.length === 1 ? '' : 's'} · ${runningServices.length} running · ${stoppedCount} stopped`}
+              {query && !isPending && ` · ${filtered.length} shown`}
+            </p>
+          </div>
         </div>
         <ServicesToolbar
           query={query}
@@ -102,43 +117,76 @@ export const ServicesPage = () => {
 
       <ConnectServiceModal open={connectOpen} onOpenChange={setConnectOpen} />
 
-      {/* Persistent action toolbar (service ke andar wala header) — the global
-          Start all / Stop all action + Add, always visible above the grid.
-          Per-service control lives on each card's own buttons. */}
-      {ctx?.brewVersion && (
-        <div className="flex items-center justify-end gap-2 border-b border-border bg-paper px-6 py-2.5 text-sm">
-          {runningServices.length > 0 ? (
-            <Button
-              size="sm"
-              variant="dangerOutline"
-              disabled={busy}
-              onClick={() => void onStopAll()}
-            >
-              <Square className="h-4 w-4" />
-              Stop all
-            </Button>
-          ) : (
-            allStopped && (
+      {/* Persistent action toolbar (service ke andar wala header) — a compact
+          overview on the left, the global Start all / Stop all + Add on the
+          right. Per-service control lives on each card's own buttons. */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5 text-sm">
+          <div className="flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1">
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Running
+            </dt>
+            <dd className="text-sm font-semibold text-running tabular-nums">
+              {runningServices.length}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1">
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Stopped
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{stoppedCount}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1">
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Linked
+            </dt>
+            <dd className="text-sm font-semibold text-accent tabular-nums">{linkedCount}</dd>
+          </div>
+          {notInstalledCount > 0 && (
+            <div className="flex items-baseline gap-1.5 rounded-lg border border-warn/25 bg-warn-soft/60 px-2.5 py-1">
+              <dt className="text-[10px] font-medium tracking-wider text-warn uppercase">
+                Not installed
+              </dt>
+              <dd className="text-sm font-semibold text-warn tabular-nums">{notInstalledCount}</dd>
+            </div>
+          )}
+        </dl>
+
+        {ctx?.brewVersion && (
+          <div className="flex items-center gap-2">
+            {runningServices.length > 0 ? (
               <Button
                 size="sm"
-                variant="primaryOutline"
+                variant="dangerOutline"
                 disabled={busy}
-                onClick={() => void onStartAll()}
+                onClick={() => void onStopAll()}
               >
-                <Play className="h-4 w-4" />
-                Start all
+                <Square className="h-4 w-4" />
+                Stop all
               </Button>
-            )
-          )}
-          {(runningServices.length > 0 || allStopped) && (
-            <div aria-hidden className="h-6 w-px bg-border" />
-          )}
-          <Button size="sm" onClick={() => setConnectOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Add
-          </Button>
-        </div>
-      )}
+            ) : (
+              allStopped && (
+                <Button
+                  size="sm"
+                  variant="primaryOutline"
+                  disabled={busy}
+                  onClick={() => void onStartAll()}
+                >
+                  <Play className="h-4 w-4" />
+                  Start all
+                </Button>
+              )
+            )}
+            {(runningServices.length > 0 || allStopped) && (
+              <div aria-hidden className="h-6 w-px bg-border" />
+            )}
+            <Button size="sm" onClick={() => setConnectOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add
+            </Button>
+          </div>
+        )}
+      </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-6">
         {isPending ? (
@@ -146,7 +194,7 @@ export const ServicesPage = () => {
             {[0, 1, 2].map((i) => (
               <div
                 key={i}
-                className="h-28 animate-pulse rounded-xl border border-border bg-paper"
+                className="h-52 animate-pulse rounded-xl border border-border bg-paper"
               />
             ))}
           </div>

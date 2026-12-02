@@ -82,15 +82,16 @@ export const ProcessesTable = ({
 
   return (
     <div className="h-full overflow-auto">
-      <div className="sticky top-0 z-[1] flex border-b border-border bg-canvas px-3 py-2 text-xs font-medium text-fg-muted">
+      <div className="sticky top-0 z-[1] flex border-b border-border bg-canvas px-3 py-2 text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
         {COLUMNS.map((col) => (
           <button
             key={col.key}
             type="button"
             onClick={() => toggleSort(col.key)}
             className={cn(
-              'flex items-center gap-1 hover:text-fg',
+              'flex items-center gap-1 transition-colors hover:text-fg',
               col.numeric ? 'w-24 justify-end' : 'flex-1 text-left',
+              sortKey === col.key && 'text-fg',
             )}
           >
             {col.label}
@@ -112,10 +113,11 @@ export const ProcessesTable = ({
           <div
             key={process.pid}
             className={cn(
-              'flex items-center border-b border-border text-sm',
-              selected ? 'bg-list' : 'hover:bg-list/40',
+              'relative flex items-center border-b border-border text-sm transition-colors',
+              selected ? 'bg-accent-soft/40' : 'hover:bg-list/40',
             )}
           >
+            {selected && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-accent" />}
             <button
               type="button"
               onClick={() => onSelect(process)}
@@ -125,7 +127,9 @@ export const ProcessesTable = ({
               <span className="flex min-w-0 flex-1 items-center gap-2">
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5">
-                    <span className="truncate text-fg">{process.name}</span>
+                    <span className="truncate text-fg" title={process.name}>
+                      {process.name}
+                    </span>
                     {process.pid < 10 && (
                       <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] text-warn">
                         system

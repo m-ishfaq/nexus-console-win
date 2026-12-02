@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
-import { FolderPlus, Plus, RefreshCw, Save, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  FolderPlus,
+  Plus,
+  RefreshCw,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmBulk } from '@/shared/tauri';
+import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/Button';
 import { Checkbox } from '@/shared/ui/Checkbox';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -9,6 +18,9 @@ import { ErrorPanel } from '@/shared/ui/ErrorPanel';
 import { Spinner } from '@/shared/ui/Spinner';
 import { useEnv, useEnvDelete, useEnvPathSet, useEnvSet } from '../../api/system';
 import type { EnvVar } from '../../api/system.schema';
+
+const statCard =
+  'flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1';
 
 interface Editor {
   name: string;
@@ -112,20 +124,75 @@ export const EnvPage = () => {
     variable.name.toLowerCase().includes(filter.trim().toLowerCase()),
   );
 
+  const allVariables = data?.variables ?? [];
+  const missingEntries = (data?.pathEntries ?? []).filter((entry) => !entry.exists).length;
+  const expandableCount = allVariables.filter((v) => v.kind === 'expandString').length;
+  const protectedCount = allVariables.filter((v) => v.protected).length;
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Environment</h1>
-          <p className="text-sm text-fg-muted">
-            Your user variables (<code>HKCU\Environment</code>). Newly started programs pick changes
-            up; already-running ones keep the values they launched with.
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-2-soft text-accent-2 shadow-xs">
+            <SlidersHorizontal className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Environment</h1>
+            <p className="truncate text-sm text-fg-muted">
+              Your user variables (<code>HKCU\Environment</code>) · newly started programs pick
+              changes up
+            </p>
+          </div>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-          <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
+          <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} /> Refresh
         </Button>
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5">
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              PATH entries
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{entries.length}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Missing
+            </dt>
+            <dd
+              className={cn(
+                'text-sm font-semibold tabular-nums',
+                missingEntries > 0 ? 'text-warn' : 'text-fg',
+              )}
+            >
+              {missingEntries}
+            </dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Variables
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{allVariables.length}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Expandable
+            </dt>
+            <dd className="text-sm font-semibold text-accent tabular-nums">{expandableCount}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Required
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{protectedCount}</dd>
+          </div>
+        </dl>
+        <p className="hidden text-[11px] text-fg-subtle lg:block">
+          User hive only — no administrator prompt, nothing machine-wide.
+        </p>
+      </div>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-auto p-6">
         {isPending ? (
@@ -175,7 +242,7 @@ export const EnvPage = () => {
                     return (
                       <li
                         key={entry}
-                        className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 last:border-0"
+                        className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 transition-colors last:border-0 hover:bg-list/30"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <FolderPlus className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
@@ -274,7 +341,7 @@ export const EnvPage = () => {
                   {variables.map((variable) => (
                     <li
                       key={variable.name}
-                      className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 last:border-0"
+                      className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-list/30"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">

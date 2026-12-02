@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ExternalLink, MessageSquare, RefreshCw, Search } from 'lucide-react';
 import { formatRelative } from '@/shared/lib/format';
+import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
+import { ErrorPanel } from '@/shared/ui/ErrorPanel';
 import { SegmentedControl, type SegmentOption } from '@/shared/ui/SegmentedControl';
 import { Spinner } from '@/shared/ui/Spinner';
 import { TranscriptDialog } from '@/features/sessions/components/TranscriptDialog';
@@ -12,6 +14,18 @@ import type { ChatSession } from '../../api/chats.schema';
 import { useChatIndex, useChatTranscript } from '../../api/useChats';
 
 const ALL = 'all';
+
+/** Per-tool tints, so a list mixing five agents still reads at a glance. */
+const TOOL_TONE: Record<string, string> = {
+  claude: 'bg-warn-soft text-warn',
+  opencode: 'bg-accent-soft text-accent',
+  qoder: 'bg-accent-2-soft text-accent-2',
+  freebuff: 'bg-running-soft text-running',
+  cursor: 'bg-danger-soft text-danger',
+};
+
+const statCard =
+  'flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1';
 
 /** Per-tool pages still exist (Claude's archive, the other tools' reports) but
  * they no longer own sidebar rows — this is how you reach them from the one
@@ -36,7 +50,7 @@ const ChatRows = ({
   <div className="overflow-x-auto">
     <table className="w-full border-collapse text-sm">
       <thead>
-        <tr className="border-b border-border text-left text-xs text-fg-subtle">
+        <tr className="border-b border-border bg-list/30 text-left text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
           <th className="px-4 py-2 font-medium">Chat</th>
           <th className="px-3 py-2 font-medium">Tool</th>
           <th className="px-3 py-2 text-right font-medium">Messages</th>
@@ -48,11 +62,15 @@ const ChatRows = ({
           <tr
             key={`${session.tool}:${session.id}`}
             onClick={() => onOpen(session)}
-            className="cursor-pointer border-b border-border last:border-b-0 hover:bg-list/60"
+            className="group cursor-pointer border-b border-border transition-colors last:border-b-0 hover:bg-list/40"
           >
-            <td className="max-w-0 px-4 py-2">
-              <p className="truncate text-fg" title={session.title}>
-                {session.title}
+            <td className="max-w-0 px-4 py-2.5">
+              <p
+                className="flex items-center gap-2 truncate text-fg transition-colors group-hover:text-accent"
+                title={session.title}
+              >
+                <MessageSquare className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
+                <span className="truncate">{session.title}</span>
               </p>
               <p
                 className="truncate font-mono text-xs text-fg-subtle"
@@ -61,15 +79,25 @@ const ChatRows = ({
                 {session.project ?? session.path ?? '—'}
               </p>
             </td>
-            <td className="px-3 py-2 whitespace-nowrap">
-              <span className="rounded-md border border-border bg-list px-1.5 py-0.5 text-xs text-fg-muted">
+            <td className="px-3 py-2.5 whitespace-nowrap">
+              <span
+                className={cn(
+                  'rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                  TOOL_TONE[session.tool] ?? 'bg-list text-fg-muted',
+                )}
+              >
                 {session.toolLabel}
               </span>
             </td>
-            <td className="px-3 py-2 text-right text-fg-muted tabular-nums">
+            <td className="px-3 py-2.5 text-right text-fg-muted tabular-nums">
               {session.messages ?? '—'}
             </td>
-            <td className="px-4 py-2 text-right text-xs text-fg-subtle tabular-nums">
+            <td
+              className="px-4 py-2.5 text-right text-xs text-fg-subtle tabular-nums"
+              title={
+                session.updatedMs != null ? new Date(session.updatedMs).toLocaleString() : undefined
+              }
+            >
               {session.updatedMs != null ? formatRelative(session.updatedMs) : '—'}
             </td>
           </tr>
@@ -112,26 +140,43 @@ export const ChatsPage = () => {
   const note = selectedTool?.note;
   const toolPage = tool === ALL ? undefined : TOOL_PAGES[tool];
 
+  const messageCount = allSessions.reduce((sum, session) => sum + (session.messages ?? 0), 0);
+  const installedTools = tools.filter((entry) => entry.installed).length;
+  const latest = allSessions.reduce<number | null>(
+    (max, session) =>
+      session.updatedMs != null && (max == null || session.updatedMs > max)
+        ? session.updatedMs
+        : max,
+    null,
+  );
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Agents Chat</h1>
-          <p className="text-sm text-fg-muted tabular-nums">
-            {index.isPending
-              ? 'Reading local chat stores…'
-              : `${allSessions.length} conversation${allSessions.length === 1 ? '' : 's'} from ${
-                  tools.length
-                } tool${tools.length === 1 ? '' : 's'} · read-only`}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <MessageSquare className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Agents Chat</h1>
+            <p className="truncate text-sm text-fg-muted tabular-nums">
+              {index.isPending
+                ? 'Reading local chat stores…'
+                : `${allSessions.length} conversation${allSessions.length === 1 ? '' : 's'} from ${
+                    tools.length
+                  } tool${tools.length === 1 ? '' : 's'} · read-only`}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 rounded-lg border border-border bg-paper px-3 py-1.5">
-            <Search className="h-3.5 w-3.5 text-fg-subtle" />
+          <label className="flex h-9 items-center gap-2 rounded-md border border-border bg-paper px-2.5 focus-within:border-accent/60">
+            <Search className="h-4 w-4 shrink-0 text-fg-subtle" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Filter chats, projects or tools"
+              aria-label="Filter conversations"
+              data-nx-page-search
               className="w-56 bg-transparent text-sm text-fg outline-none placeholder:text-fg-subtle"
             />
           </label>
@@ -141,11 +186,54 @@ export const ChatsPage = () => {
             onClick={() => void index.refetch()}
             disabled={index.isFetching}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${index.isFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={cn('h-3.5 w-3.5', index.isFetching && 'animate-spin')} />
             Refresh
           </Button>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5">
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Conversations
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{allSessions.length}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Tools
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">
+              {installedTools}
+              <span className="text-fg-subtle">/{tools.length}</span>
+            </dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Messages
+            </dt>
+            <dd className="text-sm font-semibold text-accent tabular-nums">{messageCount}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Latest
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">
+              {latest != null ? formatRelative(latest) : '—'}
+            </dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Shown
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{sessions.length}</dd>
+          </div>
+        </dl>
+        <p className="hidden text-[11px] text-fg-subtle lg:block">
+          Read-only — each CLI owns its own store · click a row to read the transcript
+        </p>
+      </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-6">
         <SegmentedControl
@@ -183,17 +271,29 @@ export const ChatsPage = () => {
           </div>
         )}
 
-        <div className="overflow-hidden rounded-xl border border-border bg-paper">
+        <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
+          {!index.isPending && sessions.length > 0 && (
+            <div className="flex items-center justify-between gap-3 border-b border-border bg-list/30 px-4 py-2">
+              <h2 className="text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
+                Conversations
+              </h2>
+              <span className="text-[11px] text-fg-subtle tabular-nums">
+                {sessions.length} of {allSessions.length}
+              </span>
+            </div>
+          )}
           {index.isPending ? (
             <div className="flex items-center gap-2 px-4 py-6 text-sm text-fg-muted">
               <Spinner /> Scanning Claude Code, OpenCode, Qoder, Freebuff and Cursor…
             </div>
           ) : index.isError ? (
-            <p className="px-4 py-6 text-sm text-danger">
-              {index.error instanceof Error
-                ? index.error.message
-                : 'Could not read the local chat stores'}
-            </p>
+            <div className="p-4">
+              <ErrorPanel
+                error={index.error}
+                fallback="Could not read the local chat stores"
+                onRetry={() => void index.refetch()}
+              />
+            </div>
           ) : sessions.length === 0 ? (
             <EmptyState
               icon={<MessageSquare className="h-8 w-8" />}

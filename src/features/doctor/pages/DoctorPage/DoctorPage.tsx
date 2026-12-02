@@ -33,6 +33,9 @@ type ScopeTab = 'all' | DoctorScope;
 
 const SEVERITY_RANK: Record<DoctorFinding['severity'], number> = { red: 0, yellow: 1, green: 2 };
 
+const statCard =
+  'flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1';
+
 // Probes that emit an overview + per-item rows (ollama models, VSCode
 // extensions): the item rows nest INSIDE the overview card instead of
 // flooding the top-level list. Overviews are recognized by their authored
@@ -143,6 +146,10 @@ export const DoctorPage = () => {
   }, [rows, effectiveTab]);
 
   const attention = displayed.filter((f) => f.severity !== 'green').length;
+  const totalAttention = findings.filter((f) => f.severity !== 'green').length;
+  const critical = findings.filter((f) => f.severity === 'red').length;
+  const warnings = findings.filter((f) => f.severity === 'yellow').length;
+  const healthy = findings.length - totalAttention;
   const subtitle = scanning
     ? 'Scanning…'
     : deepScanning
@@ -171,9 +178,14 @@ export const DoctorPage = () => {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Doctor</h1>
-          <p className="text-sm text-fg-muted tabular-nums">{subtitle}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <Stethoscope className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Doctor</h1>
+            <p className="truncate text-sm text-fg-muted tabular-nums">{subtitle}</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -233,6 +245,75 @@ export const DoctorPage = () => {
           )}
         </div>
       </header>
+
+      {findings.length > 0 && !scanning && !deepScanning && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+          <dl className="flex flex-wrap items-center gap-1.5">
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Findings
+              </dt>
+              <dd className="text-sm font-semibold text-fg tabular-nums">{findings.length}</dd>
+            </div>
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Attention
+              </dt>
+              <dd
+                className={cn(
+                  'text-sm font-semibold tabular-nums',
+                  totalAttention > 0 ? 'text-warn' : 'text-running',
+                )}
+              >
+                {totalAttention}
+              </dd>
+            </div>
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Healthy
+              </dt>
+              <dd className="text-sm font-semibold text-running tabular-nums">{healthy}</dd>
+            </div>
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Critical
+              </dt>
+              <dd
+                className={cn(
+                  'text-sm font-semibold tabular-nums',
+                  critical > 0 ? 'text-danger' : 'text-fg',
+                )}
+              >
+                {critical}
+              </dd>
+            </div>
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Warnings
+              </dt>
+              <dd
+                className={cn(
+                  'text-sm font-semibold tabular-nums',
+                  warnings > 0 ? 'text-warn' : 'text-fg',
+                )}
+              >
+                {warnings}
+              </dd>
+            </div>
+            <div className={statCard}>
+              <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+                Scopes
+              </dt>
+              <dd className="text-sm font-semibold text-accent tabular-nums">
+                {availableTabs.length - 1}
+              </dd>
+            </div>
+          </dl>
+          <p className="hidden text-[11px] text-fg-subtle lg:block">
+            Read-only checks · export saves a markdown report to the Desktop
+          </p>
+        </div>
+      )}
 
       {/* Data-driven tab bar (MUI-style sliding indicator): tabs exist only
           for scopes that actually have findings — never a blank tab. Hidden
@@ -338,7 +419,9 @@ export const DoctorPage = () => {
                 <Spinner className="h-8 w-8" />
                 <div className="flex flex-col items-center gap-1 text-center">
                   <h3 className="text-sm font-semibold text-fg">Scanning…</h3>
-                  <p className="text-sm text-fg-muted">Running read-only checks across your Mac.</p>
+                  <p className="text-sm text-fg-muted">
+                    Running read-only checks across this machine.
+                  </p>
                 </div>
                 <Button variant="dangerOutline" onClick={cancelScan}>
                   <X className="h-4 w-4" />

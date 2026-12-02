@@ -4,6 +4,7 @@ import {
   ChevronUp,
   ExternalLink,
   FilePlus2,
+  FileText,
   FolderOpen,
   Redo2,
   Save,
@@ -15,6 +16,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '@/shared/lib/cn';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import {
   activateDocument,
@@ -39,6 +41,7 @@ import {
 import { confirmBulk, useAppContext } from '@/shared/tauri';
 import { Button } from '@/shared/ui/Button';
 import { Spinner } from '@/shared/ui/Spinner';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import {
   notepadOpen,
   notepadOpenExternal,
@@ -81,6 +84,15 @@ export const NotepadPage = () => {
   const dirty = doc ? isDirty(doc) : false;
   const lineCount = doc ? doc.content.split('\n').length : 1;
   const matchCount = doc?.findQuery && doc ? doc.content.split(doc.findQuery).length - 1 : 0;
+  const saveState = dirty
+    ? { label: 'Unsaved changes', chip: 'bg-warn-soft text-warn', dot: 'bg-warn-dot' }
+    : doc?.path
+      ? { label: 'Saved', chip: 'bg-running-soft text-running', dot: 'bg-running-dot' }
+      : {
+          label: 'Draft kept on disk',
+          chip: 'bg-stopped-soft text-stopped',
+          dot: 'bg-stopped-dot',
+        };
 
   // Restore this tab's scroll position when it becomes active again.
   useEffect(() => {
@@ -304,12 +316,17 @@ export const NotepadPage = () => {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-3 backdrop-blur-xl">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Notepad</h1>
-          <p className="truncate text-sm text-fg-muted">
-            {docs.length} tab{docs.length === 1 ? '' : 's'} · Ctrl+N new · Ctrl+W close · Ctrl+Tab
-            switch · drafts survive a restart
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <FileText className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Notepad</h1>
+            <p className="truncate text-sm text-fg-muted">
+              {docs.length} tab{docs.length === 1 ? '' : 's'} · Ctrl+N new · Ctrl+W close · Ctrl+Tab
+              switch · drafts survive a restart
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -329,69 +346,13 @@ export const NotepadPage = () => {
           <Button variant="primary" size="sm" onClick={() => void saveFile()} disabled={busy}>
             <Save className="h-3.5 w-3.5" /> Save
           </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-            disabled={doc.undo.length === 0}
-            onClick={() => dispatch(undo(id))}
-          >
-            <Undo2 className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Redo"
-            title="Redo (Ctrl+Y)"
-            disabled={doc.redo.length === 0}
-            onClick={() => dispatch(redo(id))}
-          >
-            <Redo2 className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => dispatch(findOpenChanged({ id, open: true }))}
-          >
-            <Search className="h-3.5 w-3.5" /> Find
-          </Button>
-          <Button
-            variant={wordWrap ? 'primaryOutline' : 'secondary'}
-            size="sm"
-            aria-pressed={wordWrap}
-            onClick={() => dispatch(wordWrapToggled())}
-          >
-            <WrapText className="h-3.5 w-3.5" /> Wrap
-          </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Smaller text"
-            onClick={() => dispatch(fontSizeChanged(fontSize - 1))}
-          >
-            <ZoomOut className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Larger text"
-            onClick={() => dispatch(fontSizeChanged(fontSize + 1))}
-          >
-            <ZoomIn className="h-4 w-4" />
-          </Button>
-          {isWindows && doc.path && (
-            <Button variant="secondary" size="sm" onClick={() => void openInNotepad()}>
-              <ExternalLink className="h-3.5 w-3.5" /> Open in Notepad
-            </Button>
-          )}
         </div>
       </header>
 
       <div
         role="tablist"
         aria-label="Open documents"
-        className="flex items-stretch gap-1 overflow-x-auto border-b border-border bg-list/40 px-2 py-1"
+        className="flex items-center gap-1 overflow-x-auto border-b border-border bg-list/40 px-2 py-1.5"
       >
         {docs.map((tab) => {
           const active = tab.id === doc.id;
@@ -412,12 +373,17 @@ export const NotepadPage = () => {
                 if (event.button === 1) void closeTab(tab);
               }}
               title={tab.path ?? 'Not saved yet'}
-              className={`group flex max-w-[16rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${
+              className={cn(
+                'group flex max-w-[17rem] shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors',
                 active
-                  ? 'border-border bg-paper text-fg'
-                  : 'border-transparent text-fg-muted hover:bg-paper/60'
-              }`}
+                  ? 'border-border bg-paper text-fg shadow-xs'
+                  : 'border-transparent text-fg-muted hover:bg-paper/60',
+              )}
             >
+              <FileText
+                className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-accent' : 'text-fg-subtle')}
+                aria-hidden
+              />
               <span className="truncate">{tab.name}</span>
               {isDirty(tab) && (
                 <span
@@ -432,7 +398,10 @@ export const NotepadPage = () => {
                   event.stopPropagation();
                   void closeTab(tab);
                 }}
-                className="shrink-0 rounded p-0.5 text-fg-subtle hover:bg-list hover:text-fg"
+                className={cn(
+                  'shrink-0 rounded p-0.5 text-fg-subtle transition-opacity hover:bg-list hover:text-fg focus-visible:opacity-100',
+                  active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                )}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -442,76 +411,186 @@ export const NotepadPage = () => {
         <button
           type="button"
           aria-label="New document"
+          title="New document (Ctrl+N)"
           onClick={() => dispatch(newDocument())}
-          className="shrink-0 rounded-md px-2 py-1 text-fg-subtle hover:bg-paper/60 hover:text-fg"
+          className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-paper/60 hover:text-fg"
         >
           <FilePlus2 className="h-3.5 w-3.5" />
         </button>
+        <span className="ml-auto hidden shrink-0 items-center gap-1.5 pl-2 text-[11px] text-fg-subtle sm:flex">
+          <span className={cn('h-1.5 w-1.5 rounded-full', saveState.dot)} aria-hidden />
+          {saveState.label}
+        </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-1 text-[11px] text-fg-muted">
-        <span className="truncate">{doc.path ?? 'Not saved yet — the draft is kept on disk'}</span>
-        {doc.readOnly && <span className="text-warn">read-only</span>}
+      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-paper px-3 py-1.5">
+        <Tooltip title="Undo (Ctrl+Z)">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            aria-label="Undo"
+            disabled={doc.undo.length === 0}
+            onClick={() => dispatch(undo(id))}
+          >
+            <Undo2 className="h-4 w-4" />
+          </Button>
+        </Tooltip>
+        <Tooltip title="Redo (Ctrl+Y)">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            aria-label="Redo"
+            disabled={doc.redo.length === 0}
+            onClick={() => dispatch(redo(id))}
+          >
+            <Redo2 className="h-4 w-4" />
+          </Button>
+        </Tooltip>
+        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+        <Button
+          variant={doc.findOpen ? 'primaryOutline' : 'ghost'}
+          size="sm"
+          className="h-8"
+          aria-pressed={doc.findOpen}
+          onClick={() => dispatch(findOpenChanged({ id, open: true }))}
+        >
+          <Search className="h-3.5 w-3.5" /> Find
+        </Button>
+        <Button
+          variant={wordWrap ? 'primaryOutline' : 'ghost'}
+          size="sm"
+          className="h-8"
+          aria-pressed={wordWrap}
+          onClick={() => dispatch(wordWrapToggled())}
+        >
+          <WrapText className="h-3.5 w-3.5" /> Wrap
+        </Button>
+        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+        <Tooltip title="Smaller text">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            aria-label="Smaller text"
+            onClick={() => dispatch(fontSizeChanged(fontSize - 1))}
+          >
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+        </Tooltip>
+        <span className="w-9 text-center text-[10.5px] font-medium text-fg-subtle tabular-nums">
+          {fontSize}px
+        </span>
+        <Tooltip title="Larger text">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            aria-label="Larger text"
+            onClick={() => dispatch(fontSizeChanged(fontSize + 1))}
+          >
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+        </Tooltip>
+        <div className="ml-auto flex min-w-0 items-center gap-2 pl-2">
+          {doc.readOnly && (
+            <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-0.5 text-[10px] font-medium text-warn">
+              read-only
+            </span>
+          )}
+          <span
+            className="hidden max-w-[34rem] truncate font-mono text-[10.5px] text-fg-subtle lg:block"
+            title={doc.path ?? 'Not saved yet — the draft is kept on disk'}
+          >
+            {doc.path ?? 'Draft · not saved to a file'}
+          </span>
+          {isWindows && doc.path && (
+            <Button variant="ghost" size="sm" className="h-8" onClick={() => void openInNotepad()}>
+              <ExternalLink className="h-3.5 w-3.5" /> Open in Notepad
+            </Button>
+          )}
+        </div>
       </div>
 
       {doc.findOpen && (
-        <div className="flex flex-col gap-2 border-b border-border bg-list/60 px-4 py-2">
+        <div className="border-b border-border bg-list/60 px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={findInputRef}
-              value={doc.findQuery}
-              onChange={(e) => dispatch(findQueryChanged({ id, query: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  findNext(e.shiftKey);
-                }
-              }}
-              placeholder="Find"
-              aria-label="Find text"
-              className="h-8 w-64 rounded-md border border-border bg-paper px-2 text-sm text-fg placeholder:text-fg-subtle"
-            />
-            <span className="text-xs text-fg-subtle tabular-nums">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle"
+                aria-hidden
+              />
+              <input
+                ref={findInputRef}
+                value={doc.findQuery}
+                onChange={(e) => dispatch(findQueryChanged({ id, query: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    findNext(e.shiftKey);
+                  }
+                }}
+                placeholder="Find"
+                aria-label="Find text"
+                className="h-8 w-52 rounded-md border border-border bg-paper pr-2 pl-7 text-sm text-fg placeholder:text-fg-subtle focus-visible:border-accent/60 focus-visible:outline-none"
+              />
+            </div>
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums',
+                doc.findQuery && matchCount === 0
+                  ? 'bg-danger-soft text-danger'
+                  : 'bg-paper text-fg-subtle',
+              )}
+            >
               {matchCount} match{matchCount === 1 ? '' : 'es'}
             </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Previous match"
-              onClick={() => findNext(true)}
-            >
-              <ChevronUp className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Next match"
-              onClick={() => findNext(false)}
-            >
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close find bar"
-              onClick={() => dispatch(findOpenChanged({ id, open: false }))}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Previous match"
+                title="Previous match (Shift+Enter)"
+                onClick={() => findNext(true)}
+              >
+                <ChevronUp className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Next match"
+                title="Next match (Enter)"
+                onClick={() => findNext(false)}
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+            </div>
+            <span className="mx-1 h-5 w-px bg-border" aria-hidden />
             <input
               value={doc.replaceQuery}
               onChange={(e) => dispatch(replaceQueryChanged({ id, query: e.target.value }))}
               placeholder="Replace with"
               aria-label="Replace with"
-              className="h-8 w-64 rounded-md border border-border bg-paper px-2 text-sm text-fg placeholder:text-fg-subtle"
+              className="h-8 w-52 rounded-md border border-border bg-paper px-2 text-sm text-fg placeholder:text-fg-subtle focus-visible:border-accent/60 focus-visible:outline-none"
             />
-            <Button variant="secondary" size="sm" onClick={replaceCurrent}>
+            <Button variant="secondary" size="sm" className="h-8" onClick={replaceCurrent}>
               Replace
             </Button>
-            <Button variant="secondary" size="sm" onClick={replaceAll}>
+            <Button variant="secondary" size="sm" className="h-8" onClick={replaceAll}>
               Replace all
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ml-auto h-8 w-8"
+              aria-label="Close find bar"
+              title="Close find bar (Esc)"
+              onClick={() => dispatch(findOpenChanged({ id, open: false }))}
+            >
+              <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -522,7 +601,7 @@ export const NotepadPage = () => {
           <div
             ref={gutterRef}
             aria-hidden
-            className="w-14 shrink-0 overflow-hidden border-r border-border bg-list/60 py-4 text-right font-mono leading-6 text-fg-subtle select-none"
+            className="w-14 shrink-0 overflow-hidden border-r border-border bg-list/50 py-4 text-right font-mono leading-6 text-fg-subtle select-none"
             style={{ fontSize: `${fontSize}px` }}
           >
             {Array.from({ length: lineCount }, (_, i) => (
@@ -552,26 +631,35 @@ export const NotepadPage = () => {
           wrap={wordWrap ? 'soft' : 'off'}
           aria-label="Document text"
           placeholder="Start typing, or press Ctrl+O to open one or more files…"
-          className="min-h-0 flex-1 resize-none bg-paper px-4 py-4 font-mono leading-6 text-fg outline-none placeholder:text-fg-subtle"
+          className="min-h-0 flex-1 resize-none bg-paper px-4 py-4 font-mono leading-6 text-fg caret-accent outline-none selection:bg-accent-soft placeholder:text-fg-subtle"
           style={{ fontSize: `${fontSize}px` }}
         />
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-paper/70 px-4 py-1.5 text-xs text-fg-muted">
-        <div className="flex items-center gap-4 tabular-nums">
-          <span>
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-paper/70 px-4 py-1.5 text-[11.5px] text-fg-muted">
+        <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+          <span className="rounded-md bg-list px-1.5 py-0.5 font-medium text-fg">
             Ln {caret.line}, Col {caret.col}
           </span>
-          <span>{doc.content.length.toLocaleString()} chars</span>
-          <span>{lineCount.toLocaleString()} lines</span>
-          <span>{doc.readOnly ? 'read-only' : `${(doc.content.length / 1024).toFixed(1)} KB`}</span>
-          <span className={dirty ? 'text-warn' : undefined}>
-            {dirty ? 'draft · not saved to a file' : 'saved'}
+          <span className="rounded-md px-1.5 py-0.5">{lineCount.toLocaleString()} lines</span>
+          <span className="rounded-md px-1.5 py-0.5">
+            {doc.content.length.toLocaleString()} chars
+          </span>
+          <span className="rounded-md px-1.5 py-0.5">
+            {doc.readOnly ? 'read-only' : `${(doc.content.length / 1024).toFixed(1)} KB`}
+          </span>
+          <span
+            className={cn('rounded-full px-1.5 py-0.5 text-[10.5px] font-medium', saveState.chip)}
+            title={doc.path ?? 'Draft kept in the app data directory'}
+          >
+            {saveState.label}
           </span>
         </div>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1.5">
-            <span className="sr-only">Encoding</span>
+        <div className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 rounded-md border border-border bg-paper px-1.5 py-0.5">
+            <span className="text-[10px] font-medium tracking-wide text-fg-subtle uppercase">
+              Enc
+            </span>
             <select
               value={doc.readOnly ? 'utf-8-lossy' : doc.encoding}
               disabled={doc.readOnly}
@@ -583,7 +671,7 @@ export const NotepadPage = () => {
                   }),
                 )
               }
-              className="rounded-md border border-border bg-paper px-1.5 py-0.5 text-xs text-fg disabled:opacity-60"
+              className="bg-transparent text-[11.5px] text-fg outline-none disabled:opacity-60"
             >
               {doc.readOnly && <option value="utf-8-lossy">UTF-8 (lossy)</option>}
               {ENCODINGS.map((option) => (
@@ -593,14 +681,16 @@ export const NotepadPage = () => {
               ))}
             </select>
           </label>
-          <label className="flex items-center gap-1.5">
-            <span className="sr-only">Line endings</span>
+          <label className="flex items-center gap-1.5 rounded-md border border-border bg-paper px-1.5 py-0.5">
+            <span className="text-[10px] font-medium tracking-wide text-fg-subtle uppercase">
+              EOL
+            </span>
             <select
               value={doc.eol}
               onChange={(e) =>
                 dispatch(eolChanged({ id, eol: e.target.value as (typeof EOLS)[number]['value'] }))
               }
-              className="rounded-md border border-border bg-paper px-1.5 py-0.5 text-xs text-fg"
+              className="bg-transparent text-[11.5px] text-fg outline-none"
             >
               {EOLS.map((option) => (
                 <option key={option.value} value={option.value}>

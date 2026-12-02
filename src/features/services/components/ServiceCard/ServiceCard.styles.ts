@@ -1,6 +1,5 @@
-/** One neutral card shell; status is carried by the StatusChip, not the border,
- * so every card reads with equal visual weight (clean, enterprise).
- * Fixed height (min-h-60) so every card is uniform and none resizes when a
- * service starts and its live-stats row appears — no layout jump. */
+/** One neutral card shell; status is carried by the tinted icon + StatusChip,
+ * not the border, so every card reads with equal visual weight.
+ * The card grows to fill its grid cell so action rows line up across a row. */
 export const cardStyles =
-  'flex h-full min-h-44 flex-col rounded-xl border border-border bg-paper p-3.5 transition-colors hover:border-fg-subtle/40';
+  'relative flex h-full min-h-48 flex-col rounded-xl border border-border bg-paper p-4 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-raised';

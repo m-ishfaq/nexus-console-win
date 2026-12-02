@@ -3,7 +3,9 @@ import { toast } from 'sonner';
 import { confirmBulk } from '@/shared/tauri';
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
+import { ErrorPanel } from '@/shared/ui/ErrorPanel';
 import { StatusChip } from '@/shared/ui/StatusChip';
+import { cn } from '@/shared/lib/cn';
 import type { DockerContainer } from '../../api/docker.schema';
 import { useDockerContainers, useDockerStatus } from '../../api/useDocker';
 import { useDockerStart, useDockerStartEngine, useDockerStop } from '../../api/useDockerActions';
@@ -15,7 +17,7 @@ const RowsSkeleton = () => (
     {SKELETON_ROWS.map((i) => (
       <div
         key={i}
-        className="flex items-center justify-between gap-4 border-b border-border px-4 py-3"
+        className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 last:border-b-0"
       >
         <div className="flex-1 space-y-2">
           <div className="h-4 w-40 animate-pulse rounded bg-list" />
@@ -31,6 +33,9 @@ const StateBadge = ({ state }: { state: string }) => (
   <StatusChip status={state === 'running' ? 'running' : 'stopped'} />
 );
 
+const statCard =
+  'flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1';
+
 interface ContainerRowProps {
   container: DockerContainer;
   isPending: boolean;
@@ -41,19 +46,50 @@ interface ContainerRowProps {
 const ContainerRow = ({ container, isPending, onStart, onStop }: ContainerRowProps) => {
   const running = container.state === 'running';
   return (
-    <li className="flex items-start justify-between gap-4 border-b border-border px-4 py-3 last:border-b-0">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-fg">{container.name}</p>
-        <p className="truncate font-mono text-xs text-fg-muted">{container.image}</p>
-        {container.ports.length > 0 && (
-          <p className="mt-1 truncate font-mono text-xs text-fg-subtle">
-            {container.ports.join(' · ')}
+    <li className="group flex items-center gap-3 border-b border-border px-4 py-3 transition-colors last:border-b-0 hover:bg-list/30">
+      <span
+        aria-hidden
+        className={cn(
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1',
+          running
+            ? 'bg-running-soft text-running ring-running/20'
+            : 'bg-list text-fg-muted ring-border',
+        )}
+      >
+        <Container className="h-4 w-4" />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="truncate text-sm font-medium text-fg" title={container.name}>
+            {container.name}
           </p>
+          <StateBadge state={container.state} />
+          <span className="hidden truncate text-[11px] text-fg-subtle sm:inline">
+            {container.status}
+          </span>
+        </div>
+        <p
+          className="mt-0.5 truncate font-mono text-[11.5px] text-fg-muted"
+          title={container.image}
+        >
+          {container.image}
+        </p>
+        {container.ports.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {container.ports.map((port) => (
+              <span
+                key={port}
+                className="rounded bg-list px-1.5 py-0.5 font-mono text-[10.5px] text-fg-subtle"
+              >
+                {port}
+              </span>
+            ))}
+          </div>
         )}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <StateBadge state={container.state} />
-        <span className="text-xs text-fg-subtle">{container.status}</span>
+
+      <div className="flex shrink-0 items-center gap-2">
         {running ? (
           <Button
             variant="dangerGhost"
@@ -88,6 +124,7 @@ export const DockerPage = () => {
   const stop = useDockerStop();
   const startEngine = useDockerStartEngine();
   const rows = containers.data ?? [];
+  const runningCount = rows.filter((c) => c.state === 'running').length;
 
   const startContainer = (name: string) =>
     start.mutate(name, {
@@ -123,9 +160,14 @@ export const DockerPage = () => {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Docker</h1>
-          <p className="text-sm text-fg-muted tabular-nums">{subtitle}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <Container className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Docker</h1>
+            <p className="truncate text-sm text-fg-muted tabular-nums">{subtitle}</p>
+          </div>
         </div>
         <Button
           variant="secondary"
@@ -133,49 +175,72 @@ export const DockerPage = () => {
           onClick={() => void status.refetch()}
           disabled={status.isFetching}
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${status.isFetching ? 'animate-spin' : ''}`} />
+          <RefreshCw className={cn('h-3.5 w-3.5', status.isFetching && 'animate-spin')} />
           Refresh
         </Button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-auto p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5">
+          <div className={cn(statCard, 'items-center')}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Engine
+            </dt>
+            <dd>
+              {status.isPending || !data ? (
+                <span className="text-sm text-fg-muted">—</span>
+              ) : (
+                <StatusChip
+                  status={
+                    !data.cliInstalled ? 'notInstalled' : data.engineRunning ? 'running' : 'stopped'
+                  }
+                />
+              )}
+            </dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Containers
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{rows.length}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Running
+            </dt>
+            <dd className="text-sm font-semibold text-running tabular-nums">{runningCount}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">CLI</dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">
+              {data?.cliVersion ?? '—'}
+            </dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Compose
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">
+              {data?.composeVersion ?? '—'}
+            </dd>
+          </div>
+        </dl>
+        <p className="hidden text-[11px] text-fg-subtle lg:block">
+          Start and stop only — removing containers and images stays out of Nexus.
+        </p>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-6">
         {status.isError ? (
-          <div className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
-            {status.error instanceof Error ? status.error.message : 'Could not read Docker state'}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-border bg-paper px-4 py-3">
-              <p className="text-xs text-fg-subtle">Engine</p>
-              <div className="mt-1">
-                {status.isPending || !data ? (
-                  <span className="text-sm text-fg-muted">—</span>
-                ) : (
-                  <StatusChip
-                    status={
-                      !data.cliInstalled
-                        ? 'notInstalled'
-                        : data.engineRunning
-                          ? 'running'
-                          : 'stopped'
-                    }
-                  />
-                )}
-              </div>
-            </div>
-            <div className="rounded-xl border border-border bg-paper px-4 py-3">
-              <p className="text-xs text-fg-subtle">CLI</p>
-              <p className="mt-1 text-sm text-fg tabular-nums">{data?.cliVersion ?? '—'}</p>
-            </div>
-            <div className="rounded-xl border border-border bg-paper px-4 py-3">
-              <p className="text-xs text-fg-subtle">Compose</p>
-              <p className="mt-1 text-sm text-fg tabular-nums">{data?.composeVersion ?? '—'}</p>
-            </div>
-          </div>
-        )}
+          <ErrorPanel
+            error={status.error}
+            fallback="Could not read Docker state"
+            onRetry={() => void status.refetch()}
+          />
+        ) : null}
 
         {!status.isPending && data && !data.cliInstalled ? (
-          <div className="overflow-hidden rounded-xl border border-border bg-paper">
+          <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
             <EmptyState
               icon={<Container className="h-8 w-8" />}
               title="Docker isn't installed"
@@ -183,7 +248,7 @@ export const DockerPage = () => {
             />
           </div>
         ) : !status.isPending && data && !data.engineRunning ? (
-          <div className="overflow-hidden rounded-xl border border-border bg-paper">
+          <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
             <EmptyState
               icon={<Container className="h-8 w-8" />}
               title="Docker engine is not running"
@@ -223,17 +288,26 @@ export const DockerPage = () => {
             />
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-paper">
+          <div className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
+            {!containers.isPending && rows.length > 0 && (
+              <div className="flex items-center justify-between gap-3 border-b border-border bg-list/30 px-4 py-2">
+                <h2 className="text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
+                  Containers
+                </h2>
+                <span className="text-[11px] text-fg-subtle tabular-nums">
+                  {runningCount} of {rows.length} running
+                </span>
+              </div>
+            )}
             {containers.isPending ? (
               <RowsSkeleton />
             ) : containers.isError ? (
-              <div className="px-4 py-6">
-                <p className="text-sm font-medium text-fg">Couldn&rsquo;t list containers</p>
-                <p className="mt-1 text-sm text-fg-muted">
-                  {containers.error instanceof Error
-                    ? containers.error.message
-                    : 'The Docker CLI did not return a container list.'}
-                </p>
+              <div className="p-4">
+                <ErrorPanel
+                  error={containers.error}
+                  fallback="Couldn't list containers"
+                  onRetry={() => void containers.refetch()}
+                />
               </div>
             ) : rows.length === 0 ? (
               <EmptyState

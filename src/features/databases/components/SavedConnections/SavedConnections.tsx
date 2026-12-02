@@ -242,22 +242,39 @@ export const SavedConnections = () => {
             {rows.map((connection) => (
               <li
                 key={connection.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-list/30"
               >
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 text-sm font-medium text-fg">
-                    {connection.name}
-                    <span className="rounded border border-border px-1.5 py-0.5 text-[11px] font-normal text-fg-subtle">
-                      {ENGINE_LABEL[connection.engine]}
-                    </span>
-                    {connection.hasPassword && (
-                      <span className="text-[11px] font-normal text-fg-subtle">password saved</span>
-                    )}
-                  </p>
-                  <p className="truncate font-mono text-xs text-fg-subtle">
-                    {connection.user}@{connection.host}:{connection.port}
-                    {connection.database ? `/${connection.database}` : ''}
-                  </p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-2-soft text-accent-2 ring-1 ring-accent-2/15"
+                  >
+                    <Database className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-fg">
+                      {connection.name}
+                      <span className="rounded bg-list px-1.5 py-0.5 text-[10.5px] font-normal text-fg-muted">
+                        {ENGINE_LABEL[connection.engine]}
+                      </span>
+                      {connection.hasPassword && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded bg-running-soft px-1.5 py-0.5 text-[10.5px] font-normal text-running"
+                          title="The password is stored in the Windows credential vault."
+                        >
+                          <ShieldCheck className="h-2.5 w-2.5" aria-hidden />
+                          saved
+                        </span>
+                      )}
+                    </p>
+                    <p
+                      className="truncate font-mono text-xs text-fg-subtle"
+                      title={`${connection.user}@${connection.host}:${connection.port}`}
+                    >
+                      {connection.user}@{connection.host}:{connection.port}
+                      {connection.database ? `/${connection.database}` : ''}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {connection.engine === 'postgres' && (

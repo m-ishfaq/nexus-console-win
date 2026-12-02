@@ -13,13 +13,18 @@ import {
 import { useProjectRuns, useProjects } from '@/features/projects/api/useProjects';
 import { useServices } from '@/shared/brew';
 import { confirmBulk } from '@/shared/tauri/confirm';
+import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
+import { ErrorPanel } from '@/shared/ui/ErrorPanel';
 import { Spinner } from '@/shared/ui/Spinner';
 import { ProfileCard } from '../../components/ProfileCard';
 import { ProfileEditor } from '../../components/ProfileEditor';
 import { StopProfileDialog } from '../../components/StopProfileDialog';
 import type { Profile, ProfileInput, ProfileRun } from '../../api/profiles.schema';
+
+const statCard =
+  'flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1';
 
 /** Startup profiles: a name, projects, the services they need, ordering between
  * profiles, and what to open once everything is up. Starting, stopping, service
@@ -51,6 +56,11 @@ export const ProfilesPage = () => {
 
   const runPort = (path: string) => runs.data?.find((run) => run.path === path)?.port ?? null;
   const dependencyName = (id: string) => rows.find((profile) => profile.id === id)?.name ?? id;
+
+  const runningCount = rows.filter((profile) => profile.running).length;
+  const autoStartCount = rows.filter((profile) => profile.autoStart).length;
+  const linkedProjects = new Set(rows.flatMap((profile) => profile.projects)).size;
+  const linkedServices = new Set(rows.flatMap((profile) => profile.services)).size;
 
   const save = (input: ProfileInput) => {
     const options = {
@@ -123,13 +133,18 @@ export const ProfilesPage = () => {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Profiles</h1>
-          <p className="text-sm text-fg-muted tabular-nums">
-            {profiles.isPending
-              ? 'Reading profiles…'
-              : `${rows.length} profile${rows.length === 1 ? '' : 's'} · services first, then projects in order`}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <Play className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Profiles</h1>
+            <p className="truncate text-sm text-fg-muted tabular-nums">
+              {profiles.isPending
+                ? 'Reading profiles…'
+                : `${rows.length} profile${rows.length === 1 ? '' : 's'} · ${runningCount} running · services first, then projects in order`}
+            </p>
+          </div>
         </div>
         <Button
           variant="secondary"
@@ -140,6 +155,44 @@ export const ProfilesPage = () => {
           New profile
         </Button>
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5">
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Profiles
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{rows.length}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Running
+            </dt>
+            <dd className="text-sm font-semibold text-running tabular-nums">{runningCount}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Projects
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{linkedProjects}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Services
+            </dt>
+            <dd className="text-sm font-semibold text-accent-2 tabular-nums">{linkedServices}</dd>
+          </div>
+          <div className={statCard}>
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Auto-start
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{autoStartCount}</dd>
+          </div>
+        </dl>
+        <p className="hidden text-[11px] text-fg-subtle lg:block">
+          A profile starts services and projects in order — stopping asks first.
+        </p>
+      </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-auto p-6">
         {editor && (
@@ -157,7 +210,7 @@ export const ProfilesPage = () => {
         )}
 
         {lastRun && (lastRun.run.failed.length > 0 || lastRun.run.warnings.length > 0) && (
-          <section className="rounded-xl border border-border bg-paper px-4 py-3 text-sm">
+          <section className="rounded-xl border border-border bg-paper px-4 py-3 text-sm shadow-card">
             <p className="text-fg">
               “{lastRun.name}” {lastRun.verb}
               {lastRun.run.servicesRunning.length > 0 &&
@@ -184,15 +237,29 @@ export const ProfilesPage = () => {
           </section>
         )}
 
-        <section className="overflow-hidden rounded-xl border border-border bg-paper">
+        <section className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
+          {!profiles.isPending && rows.length > 0 && (
+            <div className="flex items-center justify-between gap-3 border-b border-border bg-list/30 px-4 py-2">
+              <h2 className="text-[10.5px] font-medium tracking-wider text-fg-subtle uppercase">
+                Startup profiles
+              </h2>
+              <span className="text-[11px] text-fg-subtle tabular-nums">
+                {runningCount} of {rows.length} running
+              </span>
+            </div>
+          )}
           {profiles.isPending ? (
             <div className="flex items-center gap-2 px-4 py-6 text-sm text-fg-muted">
               <Spinner /> Reading profiles…
             </div>
           ) : profiles.isError ? (
-            <p className="px-4 py-6 text-sm text-danger">
-              {profiles.error instanceof Error ? profiles.error.message : 'Could not read profiles'}
-            </p>
+            <div className="p-4">
+              <ErrorPanel
+                error={profiles.error}
+                fallback="Could not read profiles"
+                onRetry={() => void profiles.refetch()}
+              />
+            </div>
           ) : rows.length === 0 ? (
             <EmptyState
               icon={<Play className="h-8 w-8" />}
@@ -219,7 +286,7 @@ export const ProfilesPage = () => {
           )}
         </section>
 
-        <p className="text-xs text-fg-subtle">
+        <p className={cn('text-xs text-fg-subtle', rows.length > 0 && 'pl-1')}>
           Stopping asks first, and a service is only stopped when this profile started it and no
           other running profile is using it — two Laravel profiles can share one MySQL.
         </p>

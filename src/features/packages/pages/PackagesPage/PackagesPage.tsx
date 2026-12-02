@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Package } from 'lucide-react';
 import { usePackages, usePackagesOutdated } from '@/features/packages/api/usePackages';
 import { useUpgradePackage, useUpgradeAll } from '@/features/packages/api/packageMutations';
 import { useServices } from '@/shared/brew';
@@ -14,6 +15,7 @@ import { PackagesTable } from '@/features/packages/components/PackagesTable';
 import type { SegmentOption } from '@/shared/ui/SegmentedControl';
 import { BrewInfoPanel } from '@/features/packages/components/BrewInfoPanel';
 import { UninstallDialog } from '@/features/packages/components/UninstallDialog';
+import { cn } from '@/shared/lib/cn';
 
 /** winget has no formula/cask split — only "installed" and "updatable". */
 const WINDOWS_FILTERS: SegmentOption<PackageFilter>[] = [
@@ -54,6 +56,7 @@ export const PackagesPage = () => {
     () => packages.filter((p) => p.outdated && !p.pinned).length,
     [packages],
   );
+  const pinnedCount = useMemo(() => packages.filter((p) => p.pinned).length, [packages]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -68,17 +71,24 @@ export const PackagesPage = () => {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper/50 px-6 py-4 backdrop-blur-xl">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-fg">Packages</h1>
-          <p className="text-sm text-fg-muted">
-            {isWindows ? 'Everything winget has installed' : 'Everything Homebrew installed'}
-            {!isPending && !isError && (
-              <span className="ml-2 text-fg-subtle tabular-nums">
-                · {filtered.length} shown
-                {outdatedCount > 0 && ` · ${outdatedCount} can update`}
-              </span>
-            )}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-xs">
+            <Package className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold tracking-tight text-fg">Packages</h1>
+            <p className="truncate text-sm text-fg-muted tabular-nums">
+              {isWindows ? 'Everything WinGet has installed' : 'Everything Homebrew installed'}
+              {!isPending && !isError && (
+                <>
+                  {' · '}
+                  {packages.length} packages
+                  {outdatedCount > 0 && ` · ${outdatedCount} can update`}
+                  {(query || filter !== 'all') && ` · ${filtered.length} shown`}
+                </>
+              )}
+            </p>
+          </div>
         </div>
         <PackagesToolbar
           query={query}
@@ -93,6 +103,59 @@ export const PackagesPage = () => {
           filters={isWindows ? WINDOWS_FILTERS : undefined}
         />
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-paper px-6 py-2.5">
+        <dl className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1">
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Installed
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{packages.length}</dd>
+          </div>
+          <div
+            className={cn(
+              'flex items-baseline gap-1.5 rounded-lg border px-2.5 py-1',
+              outdatedCount > 0 ? 'border-warn/25 bg-warn-soft/60' : 'border-border/70 bg-list/30',
+            )}
+          >
+            <dt
+              className={cn(
+                'text-[10px] font-medium tracking-wider uppercase',
+                outdatedCount > 0 ? 'text-warn' : 'text-fg-subtle',
+              )}
+            >
+              Updates
+            </dt>
+            <dd
+              className={cn(
+                'text-sm font-semibold tabular-nums',
+                outdatedCount > 0 ? 'text-warn' : 'text-fg',
+              )}
+            >
+              {outdatedCount}
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5 rounded-lg border border-border/70 bg-list/30 px-2.5 py-1">
+            <dt className="text-[10px] font-medium tracking-wider text-fg-subtle uppercase">
+              Pinned
+            </dt>
+            <dd className="text-sm font-semibold text-fg tabular-nums">{pinnedCount}</dd>
+          </div>
+          {(query || filter !== 'all') && (
+            <div className="flex items-baseline gap-1.5 rounded-lg border border-accent/25 bg-accent-soft/60 px-2.5 py-1">
+              <dt className="text-[10px] font-medium tracking-wider text-accent uppercase">
+                Shown
+              </dt>
+              <dd className="text-sm font-semibold text-accent tabular-nums">{filtered.length}</dd>
+            </div>
+          )}
+        </dl>
+        <p className="hidden text-[11px] text-fg-subtle lg:block">
+          {isWindows
+            ? 'WinGet reports package IDs; hover a truncated ID to read the full value.'
+            : 'Formulae and casks come from Homebrew; select a row for details.'}
+        </p>
+      </div>
 
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
