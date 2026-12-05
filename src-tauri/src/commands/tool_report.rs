@@ -108,11 +108,16 @@ fn first_version(text: &str) -> Option<String> {
 }
 
 pub(crate) fn project_name(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| path.to_string())
+    let name = path
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .find(|segment| !segment.is_empty())
+        .unwrap_or("");
+    if name.is_empty() {
+        path.to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 /// Cursor writes `file:///c%3A/path` in `workspace.json`.

@@ -5,7 +5,7 @@
 //! stable hash of the full path — so two checkouts with the same folder name
 //! never share a log, and nothing from the path can escape the logs directory.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -24,12 +24,21 @@ fn path_hash(path: &str) -> u32 {
     hash
 }
 
+/// A last path segment that is just a drive root (`C:`), not a folder name.
+fn is_drive_root(segment: &str) -> bool {
+    let bytes = segment.as_bytes();
+    bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
 /// `<safe-basename>-<hash>.log`. Only ASCII letters, digits, dot, dash and
 /// underscore survive in the basename; everything else becomes `-`.
+///
+/// Splits on both separators, so a Windows path is named the same when this
+/// runs on macOS (and vice versa) instead of the whole path becoming the name.
 pub fn log_file_name(folder: &str) -> String {
-    let base = Path::new(folder)
-        .file_name()
-        .and_then(|name| name.to_str())
+    let base = folder
+        .rsplit(['/', '\\'])
+        .find(|segment| !segment.is_empty() && !is_drive_root(segment))
         .unwrap_or("project");
     let mut safe: String = base
         .chars()
