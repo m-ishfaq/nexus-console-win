@@ -4,6 +4,11 @@
 //! keeps; none of them changes a setting, starts a service or elevates. Parsers
 //! are pure functions so the report logic is testable without a live machine.
 
+// On macOS only the (empty) `#[cfg(not(windows))]` run stubs are compiled; the
+// parsers and findings below still exist for the unit tests, so silence the
+// non-test dead-code pass rather than deleting the Windows logic.
+#![cfg_attr(not(windows), allow(dead_code))]
+
 #[cfg(windows)]
 use super::probe_failed;
 use super::{Finding, Platform, Probe, Scope, Severity, Tag};

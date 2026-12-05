@@ -92,6 +92,7 @@ pub fn hello_verify(_message: &str) -> HelloOutcome {
 
 /// One listening/established endpoint with its owning process.
 /// Field-for-field mirror of the frontend `portDtoSchema`.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PortInfo {
@@ -148,6 +149,7 @@ pub struct ProcessInfo {
 /// One manageable service. `status` follows the brew vocabulary the frontend
 /// already understands (`started` / `stopped` / `error`), so `mapStatus()` in
 /// `shared/brew/reconcile.ts` keeps working unchanged.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceInfo {

@@ -670,6 +670,7 @@ pub async fn profiles_stop_preview(app: AppHandle, id: String) -> AppResult<Prof
 
 /// How long to wait for a project's dev server to bind before moving on. Bounded
 /// so a profile of workers (which never listen) still finishes quickly.
+#[cfg(windows)]
 const PORT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 #[cfg(windows)]
