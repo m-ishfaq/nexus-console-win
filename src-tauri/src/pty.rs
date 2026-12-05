@@ -139,7 +139,7 @@ impl PtyManager {
         // interactive echo still flushes per read with no added latency.
         // Coalescing needs a pollable master fd, which only exists on Unix.
         #[cfg(unix)]
-        let master_fd: Option<RawFd> = Some(pair.master.as_raw_fd());
+        let master_fd: Option<RawFd> = pair.master.as_raw_fd();
         #[cfg(not(unix))]
         let master_fd: Option<()> = None;
         std::thread::spawn(move || {

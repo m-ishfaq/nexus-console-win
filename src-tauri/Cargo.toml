@@ -47,6 +47,8 @@ argon2 = "0.5"
 aes-gcm = "0.10"
 rand = "0.8"
 zeroize = "1"
+# UUIDs for profile IDs, vault entries and other local records.
+uuid = { version = "1", features = ["v4"] }
 # Database credentials live in the OS vault (Windows Credential Manager /
 # macOS Keychain), never in a JSON file and never in a process argument.
 [target.'cfg(windows)'.dependencies.keyring]
@@ -80,8 +82,5 @@ windows-sys = { version = "0.60", features = [
 # UserConsentVerifier API returns the result to us; the biometric/PIN secret
 # never leaves the OS.
 windows = { version = "0.62", features = ["Security_Credentials_UI"] }
-
-# UUID for profile IDs, profile management, etc.
-uuid = { version = "1", features = ["v4"] }
 
 # ponytail: notification plugin + nix land in P5/P7 as needed — not pre-added.

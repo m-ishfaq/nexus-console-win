@@ -47,10 +47,13 @@ fn is_script(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
 }
 
-#[cfg(windows)]
 fn hidden(command: &mut std::process::Command) -> &mut std::process::Command {
-    use std::os::windows::process::CommandExt;
-    command.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
 }
 
 /// `opencode v2.2.1` → `2.2.1`.

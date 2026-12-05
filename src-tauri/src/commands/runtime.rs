@@ -122,10 +122,13 @@ pub struct RuntimeDto {
     pub path: Option<String>,
 }
 
-#[cfg(windows)]
 fn hidden(command: &mut Command) -> &mut Command {
-    use std::os::windows::process::CommandExt;
-    command.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
 }
 
 fn is_script(path: &std::path::Path) -> bool {

@@ -4,7 +4,9 @@
 //! keeps; none of them changes a setting, starts a service or elevates. Parsers
 //! are pure functions so the report logic is testable without a live machine.
 
-use super::{probe_failed, Finding, Platform, Probe, Scope, Severity, Tag};
+#[cfg(windows)]
+use super::probe_failed;
+use super::{Finding, Platform, Probe, Scope, Severity, Tag};
 
 const WINDOWS: &[Platform] = &[Platform::Windows];
 

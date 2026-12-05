@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 #[cfg(not(windows))]
 use tauri::Manager;
 use tauri::{AppHandle, State};
+#[cfg(windows)]
 use tauri_plugin_notification::NotificationExt;
 
 #[derive(Debug, Clone, serde::Deserialize)]

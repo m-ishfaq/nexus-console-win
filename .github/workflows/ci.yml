@@ -34,6 +34,11 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # `tauri::generate_context!()` panics if the configured `frontendDist`
+      # directory is missing. The frontend job builds the real assets; this job
+      # only needs a directory to exist so clippy/tests can expand the macro.
+      - name: Placeholder frontend dist
+        run: mkdir -p ../dist
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
