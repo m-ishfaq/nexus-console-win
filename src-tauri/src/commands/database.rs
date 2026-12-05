@@ -380,6 +380,7 @@ pub(super) fn is_destructive(sql: &str) -> bool {
 
 /// The Rust-side gate for every write that can lose data.
 pub(super) fn guard_write(app: &tauri::AppHandle, sql: &str) -> AppResult<()> {
+    crate::app_lock::guard(app, crate::app_lock::DESTRUCTIVE_SQL)?;
     let preview: String = sql.trim().chars().take(240).collect();
     crate::commands::confirm_action(
         app,

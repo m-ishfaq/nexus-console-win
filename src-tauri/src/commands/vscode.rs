@@ -9,6 +9,7 @@ use crate::error::AppResult;
 /// Delete workspaceStorage caches whose project folder no longer exists.
 #[tauri::command]
 pub async fn vscode_cleanup_orphans(app: tauri::AppHandle) -> AppResult<String> {
+    crate::app_lock::guard(&app, crate::app_lock::VSCODE_CLEANUP)?;
     blocking(move || {
         confirm_action(
             &app,
@@ -29,6 +30,7 @@ pub async fn vscode_cleanup_orphans(app: tauri::AppHandle) -> AppResult<String> 
 /// plain VACUUM confirm never closes anything.
 #[tauri::command]
 pub async fn vscode_vacuum(app: tauri::AppHandle) -> AppResult<String> {
+    crate::app_lock::guard(&app, crate::app_lock::VSCODE_VACUUM)?;
     blocking(move || {
         let busy = vscode::state_dbs_in_use();
         confirm_action(

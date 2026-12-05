@@ -61,24 +61,26 @@ pub async fn wsl_start_distro(_name: String) -> AppResult<()> {
 
 #[cfg(windows)]
 #[tauri::command]
-pub async fn wsl_terminate_distro(name: String) -> AppResult<()> {
+pub async fn wsl_terminate_distro(app: tauri::AppHandle, name: String) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::TERMINATE_DISTRO)?;
     crate::commands::blocking(move || crate::platform::windows::wsl::terminate_distro(&name)).await
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub async fn wsl_terminate_distro(_name: String) -> AppResult<()> {
+pub async fn wsl_terminate_distro(_app: tauri::AppHandle, _name: String) -> AppResult<()> {
     Err(AppError::Unsupported(NO_WSL.into()))
 }
 
 #[cfg(windows)]
 #[tauri::command]
-pub async fn wsl_shutdown() -> AppResult<()> {
+pub async fn wsl_shutdown(app: tauri::AppHandle) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::SHUTDOWN_WSL)?;
     crate::commands::blocking(crate::platform::windows::wsl::shutdown).await
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub async fn wsl_shutdown() -> AppResult<()> {
+pub async fn wsl_shutdown(_app: tauri::AppHandle) -> AppResult<()> {
     Err(AppError::Unsupported(NO_WSL.into()))
 }

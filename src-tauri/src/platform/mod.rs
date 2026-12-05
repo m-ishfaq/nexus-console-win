@@ -16,6 +16,80 @@ pub mod unix;
 #[cfg(windows)]
 pub mod windows;
 
+/// Whether Windows Hello can be used right now, as the OS reports it.
+/// Serializes as `available`, `deviceNotPresent`, … for the Settings panel.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HelloAvailability {
+    Available,
+    DeviceNotPresent,
+    NotConfiguredForUser,
+    DisabledByPolicy,
+    DeviceBusy,
+    /// Not Windows, or the WinRT class could not be activated.
+    Unsupported,
+}
+
+impl HelloAvailability {
+    /// A user-facing explanation when Hello cannot be used. The text is
+    /// deliberately concrete: the common failure is "no PIN configured", not a
+    /// crash, and Settings should say so instead of disabling a button silently.
+    pub fn problem(self) -> Option<&'static str> {
+        match self {
+            HelloAvailability::Available => None,
+            HelloAvailability::DeviceNotPresent => Some(
+                "Windows Hello needs a PIN, fingerprint reader or supported camera. Set one up in Windows Settings.",
+            ),
+            HelloAvailability::NotConfiguredForUser => Some(
+                "Windows Hello is not set up for this account. Add a PIN in Windows Settings, then try again.",
+            ),
+            HelloAvailability::DisabledByPolicy => {
+                Some("Windows Hello is disabled by policy on this PC.")
+            }
+            HelloAvailability::DeviceBusy => {
+                Some("Windows Hello is busy. Close any other prompt and try again.")
+            }
+            HelloAvailability::Unsupported => {
+                Some("Windows Hello is not available on this platform.")
+            }
+        }
+    }
+}
+
+/// The result of asking Windows Hello to verify the signed-in user.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelloOutcome {
+    Verified,
+    Canceled,
+    RetriesExhausted,
+    /// The device/PIN became unavailable while the prompt was open.
+    DeviceUnavailable,
+    Unsupported,
+    Failed,
+}
+
+#[cfg(windows)]
+pub fn hello_availability() -> HelloAvailability {
+    windows::hello::availability()
+}
+
+#[cfg(not(windows))]
+pub fn hello_availability() -> HelloAvailability {
+    HelloAvailability::Unsupported
+}
+
+#[cfg(windows)]
+pub fn hello_verify(message: &str) -> HelloOutcome {
+    windows::hello::verify(message)
+}
+
+#[cfg(not(windows))]
+pub fn hello_verify(_message: &str) -> HelloOutcome {
+    HelloOutcome::Unsupported
+}
+
 /// One listening/established endpoint with its owning process.
 /// Field-for-field mirror of the frontend `portDtoSchema`.
 #[derive(Debug, Clone, Serialize)]

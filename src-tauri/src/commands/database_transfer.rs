@@ -759,6 +759,7 @@ pub async fn database_import_sqlite(
     app: tauri::AppHandle,
     path: String,
 ) -> AppResult<Option<TransferResultDto>> {
+    crate::app_lock::guard(&app, crate::app_lock::IMPORT_DATABASE)?;
     let app_for_dialog = app.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || {
         pick_open(
@@ -807,6 +808,7 @@ pub async fn database_import_server(
     server_id: String,
     database: String,
 ) -> AppResult<Option<TransferResultDto>> {
+    crate::app_lock::guard(&app, crate::app_lock::IMPORT_DATABASE)?;
     let formats: &[(&str, &[&str])] = match server_id.as_str() {
         "mongodb" => &[("JSON", &["json"])],
         _ => &[("SQL", &["sql", "txt"])],

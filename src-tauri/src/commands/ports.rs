@@ -104,7 +104,13 @@ fn collect_ports(listening_only: bool) -> AppResult<Vec<PortDto>> {
 // async so the sudo path's `osascript … with administrator privileges` (a
 // blocking macOS auth dialog) doesn't stall the main-thread event loop.
 #[tauri::command]
-pub async fn kill_process(pid: u32, force: bool, sudo: bool) -> AppResult<()> {
+pub async fn kill_process(
+    app: tauri::AppHandle,
+    pid: u32,
+    force: bool,
+    sudo: bool,
+) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::KILL_PROCESS)?;
     #[cfg(windows)]
     {
         // Elevation for protected processes is a later phase; the guard rails

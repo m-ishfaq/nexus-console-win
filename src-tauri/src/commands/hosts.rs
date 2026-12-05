@@ -34,6 +34,7 @@ pub async fn hosts_read() -> AppResult<()> {
 #[cfg(windows)]
 #[tauri::command]
 pub async fn hosts_save(app: tauri::AppHandle, content: String) -> AppResult<String> {
+    crate::app_lock::guard(&app, crate::app_lock::SAVE_HOSTS)?;
     use tauri::Manager;
     blocking(move || {
         let dir = app

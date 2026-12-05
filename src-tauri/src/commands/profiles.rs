@@ -904,6 +904,7 @@ pub async fn profiles_update(
 
 #[tauri::command]
 pub async fn profiles_delete(app: AppHandle, id: String) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_PROFILE)?;
     blocking(move || {
         let path = store_path(&app)?;
         let mut profiles = load(&path)?;

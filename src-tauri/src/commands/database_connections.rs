@@ -542,6 +542,7 @@ pub async fn database_connection_save(
 
 #[tauri::command]
 pub async fn database_connection_delete(app: AppHandle, id: String) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_DB_CONNECTION)?;
     blocking(move || {
         let path = store_path(&app)?;
         let mut connections = load(&path)?;

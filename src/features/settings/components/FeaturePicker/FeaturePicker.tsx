@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
 import {
   MODULES,
   isModuleAvailable,
@@ -47,13 +46,16 @@ export const FeaturePicker = ({ value, onChange }: FeaturePickerProps) => {
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
         {/* Modules hidden from the sidebar are still real modules, but offering
             a toggle for something the nav never shows is noise. */}
         {MODULES.filter((m) => !m.hiddenFromNav).map((m) => {
           const available = isModuleAvailable(m.id, deps);
           const checked = value.includes(m.id) && available;
           const Icon = m.icon;
+          const detail = available
+            ? (m.background ?? 'Nothing runs in the background.')
+            : `${REQUIRED_TOOL[m.requires ?? 'claude']} was not found on this machine.`;
           return (
             <label
               key={m.id}
@@ -70,40 +72,63 @@ export const FeaturePicker = ({ value, onChange }: FeaturePickerProps) => {
               />
               <span
                 className={cn(
-                  'flex h-full flex-col gap-3 rounded-xl border p-4 transition-colors duration-[var(--duration-fast)]',
-                  'peer-focus-visible:ring-2 peer-focus-visible:ring-accent',
-                  checked ? 'border-accent bg-accent-soft' : 'border-border bg-paper',
-                  available ? 'hover:border-accent/60' : 'opacity-60',
+                  'flex items-center gap-3 rounded-lg border px-2.5 py-2 transition-colors duration-[var(--duration-fast)]',
+                  'peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-paper',
+                  checked
+                    ? 'border-accent/40 bg-accent-soft/70'
+                    : 'border-transparent hover:border-border hover:bg-list/50',
+                  available ? undefined : 'opacity-60',
                 )}
               >
-                <span className="flex items-start gap-3">
-                  <span
-                    className={cn(
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
-                      checked ? 'bg-accent text-accent-fg' : 'bg-list text-fg-muted',
+                <span
+                  className={cn(
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors',
+                    checked ? 'bg-accent text-accent-fg' : 'bg-list text-fg-muted',
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-[13px] leading-tight font-semibold text-fg">
+                      {m.label}
+                    </span>
+                    {!available && (
+                      <span className="rounded-full bg-warn-soft px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-warn uppercase">
+                        Unavailable
+                      </span>
                     )}
-                  >
-                    <Icon className="h-4 w-4" />
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-fg">{m.label}</span>
-                    <span className="block text-xs text-fg-muted">{m.blurb}</span>
+                  <span className="mt-0.5 block truncate text-[11px] leading-snug text-fg-muted">
+                    {m.blurb}
                   </span>
                   <span
-                    aria-hidden
-                    className={cn(
-                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
-                      checked ? 'border-accent bg-accent' : 'border-fg-subtle/50',
-                    )}
+                    className="mt-0.5 flex items-center gap-1.5 text-[10.5px] leading-snug text-fg-subtle"
+                    title={detail}
                   >
-                    {checked && <Check className="h-3 w-3 text-accent-fg" strokeWidth={3} />}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'h-1.5 w-1.5 shrink-0 rounded-full',
+                        available ? 'bg-accent/60' : 'bg-warn',
+                      )}
+                    />
+                    <span className="truncate">{detail}</span>
                   </span>
                 </span>
-
-                <span className="mt-auto border-t border-border pt-2.5 text-xs leading-relaxed text-fg-subtle">
-                  {available
-                    ? (m.background ?? 'Nothing runs in the background.')
-                    : `${REQUIRED_TOOL[m.requires ?? 'claude']} was not found on this machine.`}
+                <span
+                  aria-hidden
+                  className={cn(
+                    'relative h-5 w-9 shrink-0 rounded-full transition-colors',
+                    checked ? 'bg-accent' : 'bg-border-strong/70',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-[left] duration-150',
+                      checked ? 'left-[18px]' : 'left-0.5',
+                    )}
+                  />
                 </span>
               </span>
             </label>

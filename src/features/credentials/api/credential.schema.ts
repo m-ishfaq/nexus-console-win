@@ -31,6 +31,7 @@ export type CredentialInput = {
 export const importSummarySchema = z.object({
   imported: z.number(),
   skipped: z.number(),
+  format: z.enum(['nxvault', 'json', 'csv']),
 });
 export type ImportSummary = z.infer<typeof importSummarySchema>;
 

@@ -99,6 +99,7 @@ pub async fn env_set(
     value: String,
     expand: bool,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::SET_ENV)?;
     blocking(move || {
         backup(&app)?;
         env::set(&name, &value, expand)
@@ -117,6 +118,7 @@ pub async fn env_set(_name: String, _value: String, _expand: bool) -> AppResult<
 #[cfg(windows)]
 #[tauri::command]
 pub async fn env_delete(app: tauri::AppHandle, name: String) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_ENV)?;
     blocking(move || {
         if env::is_protected(&name) {
             return Err(AppError::Forbidden(format!(
@@ -155,6 +157,7 @@ pub async fn env_path_set(
     entries: Vec<String>,
     expand: bool,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::SET_PATH)?;
     blocking(move || {
         backup(&app)?;
         env::set_path(&entries, expand)

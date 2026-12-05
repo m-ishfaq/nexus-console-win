@@ -29,13 +29,22 @@ pub async fn startup_list() -> AppResult<()> {
 
 #[cfg(windows)]
 #[tauri::command]
-pub async fn startup_set_enabled(id: String, enabled: bool) -> AppResult<()> {
+pub async fn startup_set_enabled(
+    app: tauri::AppHandle,
+    id: String,
+    enabled: bool,
+) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::TOGGLE_STARTUP)?;
     blocking(move || crate::platform::windows::startup::set_enabled(&id, enabled)).await
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub async fn startup_set_enabled(_id: String, _enabled: bool) -> AppResult<()> {
+pub async fn startup_set_enabled(
+    _app: tauri::AppHandle,
+    _id: String,
+    _enabled: bool,
+) -> AppResult<()> {
     Err(AppError::Unsupported(
         "Startup programs are managed on Windows only.".into(),
     ))

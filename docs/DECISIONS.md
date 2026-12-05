@@ -179,3 +179,83 @@ also appends its output to `logs/<basename>-<path-hash>.log` in the app data dir
 a `--- started <ms> ---` marker between runs, and rotates at 4 MB (one previous file kept).
 The Output panel still reads the in-memory tail; the file is the record that survives a
 restart. Output is not searchable yet, and the panel does not replay the file on startup.
+
+---
+
+## D-012 — Optional app lock is enforced in Rust, at the action, not in the UI
+
+**Date:** 2026-12-05
+**Context:** The app is local-first and destructive commands (end process, stop a service,
+uninstall, edit PATH/hosts, delete vault entries, run destructive SQL) are one click away in
+an already-open window. A person who steps away leaves that window usable.
+**Decision:** Add an optional password gate whose verifier is checked in Rust. The password
+is never stored: `app-lock.json` in the app-data folder holds a versioned record with a
+16-byte salt and a 32-byte Argon2id hash (hex). A missing file means the lock is off; a
+corrupt file fails **open** (the app stays usable) and is reported as `corrupted` so Settings
+can offer to set it again. Default unlock window is `0` = exactly one guarded action; other
+options are 60 s, 5 min, 15 min and "until Nexus quits" (24 h). A `0` window is short-lived
+(120 s) only so the frontend can retry the command it just had refused.
+The dangerous set is a Rust registry (`app_lock::PROTECTED`), shipped to the UI so Settings
+lists exactly what is enforced. Every guarded command calls `app_lock::guard(id)` before it
+does any work, so the frontend cannot skip the check. The IPC layer catches
+`AppError::Locked`, opens one global password dialog, and retries the command **once**;
+Rust verifies the password and the retry is still gated. `app_lock_change` and
+`app_lock_disable` return `Forbidden` (not `Locked`) for a wrong current password so the
+Settings dialog shows the error instead of opening the global unlock prompt; they share the
+same failure counter and 30 s cooldown as `unlock`, so the Settings path cannot be used to
+brute-force the password without the rate limit.
+**Protected (33 actions):** end a process; kill a process by port · stop / restart a service;
+run a service action as administrator · upgrade one / all packages; uninstall a package ·
+delete a startup profile; restore configuration · edit the hosts file; set / delete an
+environment variable; change PATH; enable or disable a startup program · run a Doctor fix;
+clean up VS Code caches; compact VS Code databases; clear the activity log · delete archived
+chats; delete live chats; change chat retention · delete one / several vault entries; reveal
+a password; export / import the vault · run destructive SQL; import into a database; delete
+a saved database connection · stop a container; terminate a WSL distro; shut down WSL.
+**Deliberately not gated:** starting services/containers/distros, project stop, profile stop,
+quitting Nexus, installs and reads, read-only exports, and normal file saves. Those are
+reversible or additive, and gating them would train the user to dismiss the prompt.
+**Alternatives:** A frontend-only modal (bypassable by calling IPC directly, and two pages
+would enforce differently); encrypting app data with the password (a different feature, and
+it would not stop the already-running app); failing closed on a corrupt file (bricks every
+destructive action on a disk error while adding no real protection).
+**Consequences:** One documented definition of "dangerous" and one enforced list. The lock is
+a **convenience gate, not disk encryption**: it keeps someone at an open window out of
+destructive actions, but it does not scramble files and cannot survive someone with access
+to the Windows account or the app-data folder (the lock file can simply be removed). The
+Settings copy and the unlock prompt say this explicitly. Unit-tested: on/off, one-action
+consumption, grace window, wrong-password countdown and cooldown, change/disable needing the
+current password, corrupt-file fail-open, label coverage, hex round-trip. Not yet exercised
+in a running window (see `IMPLEMENTATION_STATUS.md`).
+
+---
+
+## D-013 — Windows Hello is an alternative lock method; the password stays available
+
+**Date:** 2026-12-05
+**Context:** The app lock (D-012) required a password the user had to choose and remember.
+Windows 11 already knows how to verify the signed-in user with a PIN, fingerprint or face, and
+using that for a local convenience gate is both safer than a reused weak password and easier
+to live with.
+**Decision:** Add `method: "password" | "hello"` to the lock file, defaulting a legacy file
+with no `method` to `password` (v1 stays backward-compatible). The password method still holds
+a random Argon2id salt/hash and is verified in Rust. The Hello method stores **no secret**: it
+calls WinRT `UserConsentVerifier` and gets a yes/no result, so the PIN/biometric data never
+enters the app, a log or a file. The call is blocking and runs on a `spawn_blocking` thread;
+the app-lock mutex is released while the system dialog is open and the file is re-checked
+afterwards, so a concurrent change cannot be unlocked by a stale verification.
+Enabling Hello, switching **password → Hello**, switching **Hello → password**, and turning a
+Hello lock off all require a successful OS verification before the file changes, so the user
+cannot create a lock they are unable to open. Switching additionally proves the current
+method first (current password for password → Hello; Hello for Hello → password).
+`app_lock_unlock` refuses a Hello lock and `app_lock_unlock_hello` refuses a password lock
+instead of silently falling back. Hello availability is exposed as a typed DTO so Settings can
+explain "no PIN configured" / "disabled by policy" instead of showing a dead button.
+**Alternatives:** A Windows Hello credential stored by the app (would duplicate OS-owned
+secrets and add nothing); using the Windows account password directly (not exposed to apps);
+adding a third-party passkey library (extra dependency for one WinRT call).
+**Consequences:** Windows Hello is an **alternative**, not a replacement: users stay on the
+password method if Hello is unavailable or they prefer it. The lock remains a convenience gate,
+not disk encryption. Rust unit tests cover the legacy-file default, Hello/password method
+mismatches, and validator rules; the OS prompt itself needs an interactive GUI pass and is
+recorded as not yet verified live.

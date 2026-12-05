@@ -107,6 +107,7 @@ pub fn doctor_cancel_deep_scan() {
 /// every destructive fix is gated by a native confirm (Rust-side).
 #[tauri::command]
 pub async fn doctor_fix(app: tauri::AppHandle, fix_id: String) -> AppResult<String> {
+    crate::app_lock::guard(&app, crate::app_lock::DOCTOR_FIX)?;
     blocking(move || {
         // Parameterized fixes — each validates its parameter against the real
         // installed set server-side; the string itself is never trusted.

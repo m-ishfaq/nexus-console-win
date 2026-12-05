@@ -1,5 +1,6 @@
 // Nexus Console — Tauri core.
 
+mod app_lock;
 mod brew;
 mod commands;
 mod context;
@@ -57,6 +58,7 @@ pub fn run() {
             app.manage(tray::TrayState::default());
             app.manage(pty::PtyManager::default());
             app.manage(session::SessionServices::default());
+            app.manage(app_lock::AppLock::new(app.path().app_data_dir()?));
             tray::build_tray(app.handle())?;
             // Profiles the user marked `autoStart`. Delayed so the window paints
             // first; started once per launch, never confirmed, never on a reload.
@@ -99,6 +101,18 @@ pub fn run() {
             commands::confirm_bulk,
             commands::trust_tap,
             commands::app::quit_app,
+            commands::app_lock::app_lock_status,
+            commands::app_lock::app_lock_enable,
+            commands::app_lock::app_lock_enable_hello,
+            commands::app_lock::app_lock_switch_to_hello,
+            commands::app_lock::app_lock_switch_to_password,
+            commands::app_lock::app_lock_change,
+            commands::app_lock::app_lock_disable,
+            commands::app_lock::app_lock_hello_availability,
+            commands::app_lock::app_lock_set_grace,
+            commands::app_lock::app_lock_unlock,
+            commands::app_lock::app_lock_unlock_hello,
+            commands::app_lock::app_lock_lock,
             commands::context::get_app_context,
             commands::system::get_system_metrics,
             commands::doctor::doctor_scan,
@@ -165,6 +179,7 @@ pub fn run() {
             commands::credentials::credentials_list,
             commands::credentials::credential_save,
             commands::credentials::credential_delete,
+            commands::credentials::credential_delete_many,
             commands::credentials::credential_reveal,
             commands::credentials::credential_generate,
             commands::credentials::credential_export,

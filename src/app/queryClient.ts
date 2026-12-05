@@ -23,7 +23,8 @@ const describe = (e: unknown) =>
 // 'busy' is Homebrew mid-self-upgrade — transient, self-clearing, and nothing
 // to act on, so it gets a calm info toast rather than an alarming red one.
 const notify = (e: unknown) => {
-  if (e instanceof IpcError && e.kind === 'cancelled') return;
+  // A cancelled native confirm and a cancelled unlock are user decisions.
+  if (e instanceof IpcError && (e.kind === 'cancelled' || e.kind === 'locked')) return;
   // Homebrew 6 refuses to load anything from a tap the user hasn't trusted, and
   // it fails the whole command — one untrusted tap breaks installs, versions and
   // the package list. A red toast is a dead end, so offer the one-click fix

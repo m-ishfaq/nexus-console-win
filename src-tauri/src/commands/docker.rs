@@ -259,7 +259,12 @@ pub async fn docker_start_container(name: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn docker_stop_container(name: String, timeout: u64) -> AppResult<()> {
+pub async fn docker_stop_container(
+    app: tauri::AppHandle,
+    name: String,
+    timeout: u64,
+) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::STOP_CONTAINER)?;
     blocking(move || {
         let docker = cli().ok_or_else(|| {
             AppError::NotFound("Docker CLI is not installed on this machine.".into())

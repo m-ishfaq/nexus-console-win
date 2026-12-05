@@ -117,6 +117,7 @@ pub async fn claude_delete(
     folder: String,
     files: Vec<String>,
 ) -> AppResult<BulkResult> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_CHAT)?;
     blocking(move || {
         confirm_action(
             &app,
@@ -139,6 +140,7 @@ pub async fn claude_delete_live(
     dir_name: String,
     files: Vec<String>,
 ) -> AppResult<BulkResult> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_LIVE_CHAT)?;
     blocking(move || {
         confirm_action(
             &app,
@@ -160,6 +162,7 @@ pub async fn claude_settings() -> AppResult<ClaudeSettings> {
 
 #[tauri::command]
 pub async fn claude_set_retention(app: tauri::AppHandle, days: u32) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::SET_CHAT_RETENTION)?;
     blocking(move || {
         confirm_action(
             &app,

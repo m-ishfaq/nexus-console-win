@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { AppShell } from '@/shared/layout/AppShell';
 import { useModuleEnabled } from '@/shared/modules';
 import { useAppSelector } from '@/shared/state/hooks';
+import { AppLockGate } from './AppLockGate';
 import { Bootstrap } from './Bootstrap';
 import { HomebrewBackground } from './HomebrewBackground';
 import { MainView } from './MainView';
@@ -38,6 +39,7 @@ export const App = () => {
       <AppShell footer={<TerminalDrawerGate />}>
         <MainView />
       </AppShell>
+      <AppLockGate />
     </Bootstrap>
   );
 };

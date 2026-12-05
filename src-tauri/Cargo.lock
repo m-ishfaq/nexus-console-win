@@ -2460,6 +2460,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "thiserror 2.0.18",
  "uuid",
+ "windows 0.62.2",
  "windows-sys 0.60.2",
  "zeroize",
 ]

@@ -12,6 +12,7 @@ pub mod vscode;
 
 pub mod activity;
 pub mod app;
+pub mod app_lock;
 pub mod chats;
 pub mod config;
 pub mod credentials;

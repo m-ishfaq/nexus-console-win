@@ -8,6 +8,7 @@ import {
   Search,
   ShieldCheck,
   Tags,
+  Trash2,
   Upload,
   Wand2,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { toast } from 'sonner';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/Button';
+import { Checkbox } from '@/shared/ui/Checkbox';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { ErrorPanel } from '@/shared/ui/ErrorPanel';
 import { Spinner } from '@/shared/ui/Spinner';
@@ -22,6 +24,7 @@ import type { Credential } from '../../api/credential.schema';
 import {
   useCredentials,
   useDeleteCredential,
+  useDeleteCredentials,
   useExportVault,
   useImportVault,
   useSaveCredential,
@@ -53,6 +56,7 @@ export const CredentialsPage = () => {
   const credentials = useCredentials();
   const save = useSaveCredential();
   const remove = useDeleteCredential();
+  const removeMany = useDeleteCredentials();
   const exportVault = useExportVault();
   const importVault = useImportVault();
 
@@ -60,6 +64,7 @@ export const CredentialsPage = () => {
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [editing, setEditing] = useState<Credential | 'new' | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [transfer, setTransfer] = useState<VaultTransferMode | null>(null);
 
@@ -81,15 +86,51 @@ export const CredentialsPage = () => {
   const filtering = query.trim().length > 0 || activeTag !== null;
   const recent = [...rows].sort((a, b) => b.updatedMs - a.updatedMs).slice(0, 5);
 
+  const selectedSet = new Set(selectedIds);
+  const allVisibleSelected = visible.length > 0 && visible.every((row) => selectedSet.has(row.id));
+
   const clearFilters = () => {
     setQuery('');
     setActiveTag(null);
+    setSelectedIds([]);
+  };
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      const visibleIds = new Set(visible.map((row) => row.id));
+      setSelectedIds((current) => current.filter((id) => !visibleIds.has(id)));
+    } else {
+      setSelectedIds((current) => [...new Set([...current, ...visible.map((row) => row.id)])]);
+    }
+  };
+
+  const toggleSelected = (id: string, selected: boolean) => {
+    setSelectedIds((current) =>
+      selected ? [...new Set([...current, id])] : current.filter((value) => value !== id),
+    );
+  };
+
+  const runBulkDelete = () => {
+    const ids = selectedIds.filter((id) => rows.some((row) => row.id === id));
+    if (ids.length === 0) return;
+    removeMany.mutate(ids, {
+      onSuccess: (count) => {
+        setSelectedIds([]);
+        toast.success(count === 1 ? 'Deleted 1 entry' : `Deleted ${count} entries`);
+      },
+      onError: (error) => {
+        if (!isCancelled(error)) toast.error(errorText(error));
+      },
+    });
   };
 
   const runDelete = (credential: Credential) => {
     setDeletingId(credential.id);
     remove.mutate(credential.id, {
-      onSuccess: () => toast.success(`Deleted ${credential.title}`),
+      onSuccess: () => {
+        setSelectedIds((current) => current.filter((value) => value !== credential.id));
+        toast.success(`Deleted ${credential.title}`);
+      },
       onError: (error) => {
         if (!isCancelled(error)) toast.error(errorText(error));
       },
@@ -110,12 +151,16 @@ export const CredentialsPage = () => {
       });
       return;
     }
-    importVault.mutate(passphrase, {
+    // Plain JSON/CSV needs no passphrase; the dialog sends an empty string.
+    importVault.mutate(passphrase.trim() ? passphrase : null, {
       onSuccess: (summary) => {
         setTransfer(null);
         if (!summary) return;
+        const source =
+          summary.format === 'nxvault' ? 'the encrypted vault' : summary.format.toUpperCase();
+        const count = `${summary.imported} ${summary.imported === 1 ? 'entry' : 'entries'}`;
         toast.success(
-          summary.imported === 0 ? 'Nothing new to import' : `Imported ${summary.imported} entries`,
+          summary.imported === 0 ? 'Nothing new to import' : `Imported ${count} from ${source}`,
           {
             description:
               summary.skipped > 0
@@ -181,32 +226,43 @@ export const CredentialsPage = () => {
                 />
                 <input
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setSelectedIds([]);
+                  }}
                   placeholder="Search title, username, URL, notes or tag"
                   aria-label="Search the vault"
                   className="w-full rounded-lg border border-border bg-canvas py-2 pr-3 pl-9 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
               </label>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTag(null)}
-                  className={tagChip(activeTag === null)}
-                >
-                  All
-                </button>
-                {tags.map((tag) => (
+              <div className="mt-2.5 flex items-center gap-2">
+                <div className="flex max-h-10 min-w-0 flex-1 [scrollbar-width:thin] items-center gap-1.5 overflow-x-auto overflow-y-hidden pb-1">
                   <button
-                    key={tag}
                     type="button"
-                    onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                    className={tagChip(activeTag === tag)}
+                    onClick={() => {
+                      setActiveTag(null);
+                      setSelectedIds([]);
+                    }}
+                    className={cn(tagChip(activeTag === null), 'shrink-0 whitespace-nowrap')}
                   >
-                    {tag}
+                    All
                   </button>
-                ))}
-                <span className="ml-auto text-[11px] text-fg-subtle tabular-nums">
+                  {tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setActiveTag(activeTag === tag ? null : tag);
+                        setSelectedIds([]);
+                      }}
+                      className={cn(tagChip(activeTag === tag), 'shrink-0 whitespace-nowrap')}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+                <span className="shrink-0 text-[11px] text-fg-subtle tabular-nums">
                   {filtering
                     ? `${visible.length} of ${rows.length} shown`
                     : `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}`}
@@ -215,7 +271,7 @@ export const CredentialsPage = () => {
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="text-[11px] font-medium text-accent hover:underline"
+                    className="shrink-0 text-[11px] font-medium text-accent hover:underline"
                   >
                     Clear
                   </button>
@@ -261,17 +317,57 @@ export const CredentialsPage = () => {
                 />
               </div>
             ) : (
-              <ul className="space-y-2">
-                {visible.map((credential) => (
-                  <CredentialRow
-                    key={credential.id}
-                    credential={credential}
-                    deleting={deletingId === credential.id}
-                    onEdit={() => setEditing(credential)}
-                    onDelete={() => runDelete(credential)}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-paper px-3 py-2 shadow-card">
+                  <Checkbox
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    ariaLabel="Select all visible entries"
                   />
-                ))}
-              </ul>
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    className="text-xs font-medium text-fg-muted transition-colors hover:text-fg"
+                  >
+                    {allVisibleSelected ? 'Deselect all' : 'Select all'}
+                  </button>
+                  <span className="ml-auto text-[11px] text-fg-subtle tabular-nums">
+                    {selectedIds.length > 0
+                      ? `${selectedIds.length} selected`
+                      : `${visible.length} ${visible.length === 1 ? 'entry' : 'entries'}`}
+                  </span>
+                  {selectedIds.length > 0 && !allVisibleSelected && (
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}>
+                      Clear
+                    </Button>
+                  )}
+                  {selectedIds.length > 0 && (
+                    <Button
+                      variant="dangerOutline"
+                      size="sm"
+                      disabled={removeMany.isPending}
+                      onClick={runBulkDelete}
+                    >
+                      {removeMany.isPending ? <Spinner /> : <Trash2 className="h-3.5 w-3.5" />}
+                      Delete selected
+                    </Button>
+                  )}
+                </div>
+
+                <ul className="space-y-2">
+                  {visible.map((credential) => (
+                    <CredentialRow
+                      key={credential.id}
+                      credential={credential}
+                      deleting={deletingId === credential.id}
+                      selected={selectedSet.has(credential.id)}
+                      onSelectChange={(selected) => toggleSelected(credential.id, selected)}
+                      onEdit={() => setEditing(credential)}
+                      onDelete={() => runDelete(credential)}
+                    />
+                  ))}
+                </ul>
+              </div>
             )}
 
             <p className="flex items-center gap-1.5 px-1 text-[11px] text-fg-subtle">

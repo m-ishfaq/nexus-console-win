@@ -76,6 +76,10 @@ windows-sys = { version = "0.60", features = [
   "Win32_System_Pipes",
   "Win32_System_Threading",
 ] }
+# Windows Hello (PIN / fingerprint / face) for the optional app lock. The
+# UserConsentVerifier API returns the result to us; the biometric/PIN secret
+# never leaves the OS.
+windows = { version = "0.62", features = ["Security_Credentials_UI"] }
 
 # UUID for profile IDs, profile management, etc.
 uuid = { version = "1", features = ["v4"] }

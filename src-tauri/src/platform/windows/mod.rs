@@ -7,6 +7,7 @@
 
 pub mod elevate;
 pub mod env;
+pub mod hello;
 pub mod hosts;
 pub mod metrics;
 pub mod packages;

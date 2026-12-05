@@ -1,5 +1,30 @@
 export { ipc, ipcVoid } from './invoke';
 export { CMD } from './commands';
+export {
+  appLockStatus,
+  appLockEnable,
+  appLockEnableHello,
+  appLockSwitchToHello,
+  appLockSwitchToPassword,
+  appLockChange,
+  appLockDisable,
+  appLockHelloAvailability,
+  appLockSetGrace,
+  appLockUnlock,
+  appLockUnlockHello,
+  appLockLockNow,
+  appLockStatusSchema,
+  unlockResultSchema,
+  protectedActionSchema,
+  lockMethodSchema,
+  helloAvailabilitySchema,
+  type AppLockStatus,
+  type UnlockResult,
+  type ProtectedAction,
+  type LockMethod,
+  type HelloAvailability,
+} from './appLock';
+export { requestUnlock, setUnlockHandler } from './unlock';
 export { confirmBulk, type ConfirmBulkParams } from './confirm';
 export { IpcError, type IpcErrorKind } from './ipc-error';
 export { useIpcEvent } from './events';

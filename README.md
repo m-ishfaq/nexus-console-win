@@ -97,6 +97,26 @@ instead of a fake empty list.
 - Encrypted export/import (Argon2id + AES-256-GCM under a passphrase you choose) for backup
   and moving to another machine.
 
+### App lock (optional)
+
+Turn it on in Settings to require a password (or Windows Hello) before the app-wide destructive actions: ending
+a process, stopping or restarting a service, upgrading or uninstalling software, deleting a
+profile, restoring configuration, editing hosts, setting/deleting environment variables,
+changing PATH, toggling a startup program, running a Doctor fix, clearing VS Code caches,
+deleting chats or changing retention, deleting or revealing vault entries, importing/exporting
+the vault, running destructive SQL, importing a database, deleting a saved connection,
+stopping a container, and terminating/shutting down WSL. The exact list is shown in Settings
+and comes from the Rust guard, so the UI cannot list something that is not actually enforced.
+
+Choose how long one unlock lasts — every action (default), 1/5/15 minutes, or until Nexus
+quits. Pick either a **password** or **Windows Hello** (PIN, fingerprint or face) as the
+method; you can switch later in Settings after proving the current method. A password lock
+writes only an Argon2id salt and hash — the password itself is never stored. A Windows Hello
+lock stores no secret at all: Nexus asks Windows to verify you and only receives a yes/no
+result, so your PIN and biometrics never leave the OS. This is a **convenience gate, not disk
+encryption**: it keeps someone at an already-open window out of destructive actions, but it
+does not scramble files and cannot defend against access to your Windows account.
+
 ### Agents Chat
 
 One list of conversations from Claude Code, OpenCode, Qoder, Freebuff and Cursor, with a
@@ -230,6 +250,9 @@ tests, clippy and `cargo test` on push. CI runs the same set on macOS **and** Wi
   configuration and environment snapshots go to `backups/`.
 - Saved database passwords live in **Windows Credential Manager**, not on disk. Vault entry
   metadata lives in `credentials.json`; the passwords themselves are in the same OS vault.
+- The optional app lock writes a method to `app-lock.json`: a password lock stores only an
+  Argon2id salt and hash, and a Windows Hello lock stores no secret at all (the OS owns the
+  PIN/biometrics). The password itself is never stored.
 - Source code and git stay wherever you cloned the repo.
 
 ## Privacy

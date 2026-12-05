@@ -29,6 +29,7 @@ pub async fn list_processes() -> AppResult<Vec<ProcessInfo>> {
 /// `name` is used only in the confirmation text, never in a shell command.
 #[tauri::command]
 pub async fn end_process(app: tauri::AppHandle, pid: u32, name: String) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::END_PROCESS)?;
     #[cfg(windows)]
     {
         if pid < 2 {

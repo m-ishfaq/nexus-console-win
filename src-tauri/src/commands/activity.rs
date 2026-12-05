@@ -130,6 +130,7 @@ pub async fn activity_list(app: AppHandle, limit: Option<u32>) -> AppResult<Vec<
 
 #[tauri::command]
 pub async fn activity_clear(app: AppHandle) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::CLEAR_ACTIVITY)?;
     crate::commands::blocking(move || clear(&app)).await
 }
 

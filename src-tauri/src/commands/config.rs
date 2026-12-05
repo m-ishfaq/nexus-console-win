@@ -259,6 +259,7 @@ pub async fn config_backups(app: AppHandle) -> AppResult<Vec<ConfigSnapshotDto>>
 /// here, in Rust, and a fresh snapshot is written before anything is overwritten.
 #[tauri::command]
 pub async fn config_restore(app: AppHandle, path: String) -> AppResult<ConfigRestoreDto> {
+    crate::app_lock::guard(&app, crate::app_lock::RESTORE_CONFIG)?;
     tauri::async_runtime::spawn_blocking(move || {
         let backups = backups_dir(&app)?;
         let target = verified_snapshot(&backups, &path)?;

@@ -10,6 +10,8 @@ export type IpcErrorKind =
   | 'cancelled'
   | 'busy'
   | 'untrustedTap'
+  /** The app lock is on; the IPC layer asks for the password and retries. */
+  | 'locked'
   | 'contract'
   | 'unknown';
 

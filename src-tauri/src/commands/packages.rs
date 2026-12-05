@@ -259,6 +259,7 @@ pub async fn upgrade_package(
     ctx: State<'_, AppContext>,
     app: AppHandle,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::UPGRADE_PACKAGE)?;
     #[cfg(windows)]
     {
         // winget names are display names (spaces, capitals, parentheses) — the
@@ -295,6 +296,7 @@ pub async fn upgrade_package(
 #[tauri::command]
 #[allow(clippy::needless_return)] // cfg-split body: one arm is the tail
 pub async fn upgrade_all(ctx: State<'_, AppContext>, app: AppHandle) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::UPGRADE_ALL_PACKAGES)?;
     #[cfg(windows)]
     {
         let _ = (&ctx, &app);

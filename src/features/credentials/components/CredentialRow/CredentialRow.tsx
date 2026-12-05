@@ -15,8 +15,10 @@ import {
   UserRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/Button';
+import { Checkbox } from '@/shared/ui/Checkbox';
 import { Spinner } from '@/shared/ui/Spinner';
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { ipcVoid, CMD } from '@/shared/tauri';
@@ -41,11 +43,15 @@ export const CredentialRow = ({
   onEdit,
   onDelete,
   deleting,
+  selected,
+  onSelectChange,
 }: {
   credential: Credential;
   onEdit: () => void;
   onDelete: () => void;
   deleting: boolean;
+  selected: boolean;
+  onSelectChange: (selected: boolean) => void;
 }) => {
   const reveal = useRevealCredential();
   const [secret, setSecret] = useState<string | null>(null);
@@ -111,8 +117,18 @@ export const CredentialRow = ({
   };
 
   return (
-    <li className="group rounded-xl border border-border bg-paper shadow-card transition-colors hover:border-border-strong">
+    <li
+      className={cn(
+        'group rounded-xl border bg-paper shadow-card transition-colors hover:border-border-strong',
+        selected ? 'border-accent/50 bg-accent-soft/20' : 'border-border',
+      )}
+    >
       <div className="flex flex-wrap items-start gap-3 px-4 py-3">
+        <Checkbox
+          checked={selected}
+          onChange={onSelectChange}
+          ariaLabel={`Select ${credential.title}`}
+        />
         <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
           <KeyRound className="h-4 w-4" aria-hidden />
         </span>

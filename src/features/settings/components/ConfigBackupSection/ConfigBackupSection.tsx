@@ -51,7 +51,6 @@ export const ConfigBackupSection = () => {
     <SettingsSection
       icon={ArchiveRestore}
       title="Configuration backup"
-      className="xl:col-span-2"
       description="Settings, projects, managed services, sessions and startup profiles — snapshotted into Nexus's data folder. The newest ten are kept; nothing outside the app's own files is touched."
       action={
         <Button size="sm" variant="secondary" onClick={runBackup} disabled={backupNow.isPending}>
@@ -69,27 +68,38 @@ export const ConfigBackupSection = () => {
           Could not read the backup folder: {backups.error.message}
         </p>
       ) : snapshots.length === 0 ? (
-        <p className="flex items-start gap-2 py-2 text-sm text-fg-muted">
-          <History className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
-          No snapshots yet. The first one includes every file that exists right now.
-        </p>
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-list/40 px-4 py-7 text-center">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-paper text-fg-subtle ring-1 ring-border/60">
+            <History className="h-4 w-4" aria-hidden />
+          </span>
+          <p className="text-sm font-medium text-fg">No snapshots yet</p>
+          <p className="max-w-md text-xs text-fg-muted">
+            Back up now to capture settings, projects, services and sessions. The first snapshot
+            includes every file that exists right now.
+          </p>
+        </div>
       ) : (
-        <ul className="divide-y divide-border">
-          {snapshots.slice(0, 5).map((snapshot) => (
+        <ul className="flex flex-col gap-1.5">
+          {snapshots.slice(0, 5).map((snapshot, index) => (
             <li
               key={snapshot.path}
-              className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-list/40 px-2.5 py-2 transition-colors hover:border-border-strong"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-list text-fg-subtle">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-paper text-fg-subtle ring-1 ring-border/50">
                   <History className="h-4 w-4" aria-hidden />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-fg tabular-nums">
+                  <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-fg tabular-nums">
                     {when(snapshot.createdMs)}
+                    {index === 0 && (
+                      <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-accent uppercase">
+                        Latest
+                      </span>
+                    )}
                   </p>
                   <p
-                    className="truncate text-xs text-fg-subtle"
+                    className="truncate text-[11px] text-fg-subtle"
                     title={snapshot.files.map((file) => file.name).join(', ')}
                   >
                     {snapshot.files.length} file{snapshot.files.length === 1 ? '' : 's'} ·{' '}

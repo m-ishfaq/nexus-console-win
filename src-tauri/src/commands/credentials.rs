@@ -6,9 +6,14 @@
 //! entry id, so it is never written to disk by us and never returned by a list
 //! command — only `credential_reveal` hands one back, on an explicit action.
 //!
-//! Export/import is self-contained: a versioned JSON payload sealed with
-//! Argon2id + AES-256-GCM under a passphrase the user types. The file starts
-//! with `NXVLT001` so a wrong file is rejected before any crypto runs.
+//! Export is self-contained: a versioned JSON payload sealed with Argon2id +
+//! AES-256-GCM under a passphrase the user types. The file starts with
+//! `NXVLT001` so a wrong file is rejected before any crypto runs.
+//!
+//! Import also accepts plaintext `.json` and `.csv` files for moving in from
+//! other managers. Those formats are never written by Nexus (they expose the
+//! passwords), so the native confirmation calls that out explicitly. Every
+//! format is additive and skips an entry whose title + username already exist.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -40,6 +45,11 @@ const MAX_NOTES: usize = 10_000;
 const MAX_TAGS: usize = 10;
 const MAX_TAG: usize = 32;
 const MAX_PASSWORD: usize = 1024;
+
+/// Plaintext imports are held in memory only; cap them so a mis-picked huge
+/// file cannot exhaust the app.
+const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+const MAX_IMPORT_ENTRIES: usize = 10_000;
 
 const UPPERCASE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const LOWERCASE: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
@@ -101,17 +111,47 @@ pub struct CredentialInput {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ExportEntry {
+    // Aliases cover the common field names in hand-written and third-party
+    // JSON exports. CSV headers are matched case-insensitively elsewhere.
+    #[serde(default, alias = "name", alias = "displayName")]
     title: String,
-    #[serde(default)]
+    #[serde(default, alias = "login", alias = "user", alias = "email")]
     username: String,
-    #[serde(default)]
+    #[serde(default, alias = "pass", alias = "pwd")]
     password: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "website", alias = "uri", alias = "link")]
     url: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "note", alias = "comment", alias = "comments")]
     notes: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_tags")]
     tags: Vec<String>,
+}
+
+/// Accept `["a", "b"]` or `"a;b"` / `"a|b"` / `"a,b"` for tags, so a plain
+/// JSON export does not need to reshape its tag field.
+fn deserialize_tags<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Tags {
+        List(Vec<String>),
+        Text(String),
+    }
+    match Option::<Tags>::deserialize(deserializer)? {
+        None => Ok(Vec::new()),
+        Some(Tags::List(list)) => Ok(list),
+        Some(Tags::Text(text)) => Ok(split_tags(&text)),
+    }
+}
+
+fn split_tags(raw: &str) -> Vec<String> {
+    raw.split([';', '|', ','])
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -122,11 +162,29 @@ struct ExportPayload {
     entries: Vec<ExportEntry>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ImportFormat {
+    NxVault,
+    Json,
+    Csv,
+}
+
+impl ImportFormat {
+    fn as_str(self) -> &'static str {
+        match self {
+            ImportFormat::NxVault => "nxvault",
+            ImportFormat::Json => "json",
+            ImportFormat::Csv => "csv",
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummaryDto {
     pub imported: usize,
     pub skipped: usize,
+    pub format: String,
 }
 
 fn store_path(app: &AppHandle) -> AppResult<PathBuf> {
@@ -316,6 +374,74 @@ fn validated_tags(tags: &[String]) -> AppResult<Vec<String>> {
     Ok(out)
 }
 
+// --- fallback tags ----------------------------------------------------------
+
+/// Registrable-ish domain used as a fallback tag when an import row carries no
+/// tags. Subdomains are dropped (`mail.google.com` → `google.com`) and a small
+/// list of common two-part public suffixes is honoured (`shop.example.co.uk` →
+/// `example.co.uk`). No public-suffix crate is pulled in for this one job.
+fn main_domain(url: &str) -> Option<String> {
+    let without_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(without_scheme);
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if let Some(rest) = host_port.strip_prefix('[') {
+        // IPv6 literal such as `[::1]:8080`.
+        rest.split(']').next().unwrap_or(rest)
+    } else {
+        host_port.split(':').next().unwrap_or(host_port)
+    };
+    let host = host.trim_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return None;
+    }
+
+    let labels: Vec<&str> = host.split('.').filter(|label| !label.is_empty()).collect();
+    if labels.len() <= 2 {
+        return Some(host);
+    }
+
+    const TWO_PART_SUFFIXES: &[&str] = &[
+        "co.uk", "org.uk", "gov.uk", "ac.uk", "me.uk", "net.uk", "co.in", "net.in", "org.in",
+        "gov.in", "co.nz", "net.nz", "org.nz", "co.jp", "ne.jp", "or.jp", "com.au", "net.au",
+        "org.au", "co.za", "org.za", "com.br", "com.mx", "com.tr", "com.sg", "com.hk", "com.tw",
+        "com.cn", "com.pk", "com.bd", "co.id", "co.kr", "com.my", "com.ph", "com.vn", "co.th",
+        "com.sa", "com.ae", "co.il", "com.ar", "com.co", "com.pe", "com.uy", "com.ve", "com.ec",
+        "com.ng", "co.ke", "co.tz", "com.gh", "com.eg", "com.ua", "com.pl", "com.ru", "co.at",
+        "or.at", "co.no", "co.dk", "com.se", "com.fi", "com.es", "com.pt", "com.gr", "com.it",
+        "co.it",
+    ];
+    let last_two = labels[labels.len() - 2..].join(".");
+    let take = if TWO_PART_SUFFIXES.contains(&last_two.as_str()) {
+        3
+    } else {
+        2
+    };
+    Some(labels[labels.len().saturating_sub(take)..].join("."))
+}
+
+/// Tags for a row that did not carry any: the main domain when the URL is
+/// valid, otherwise the entry title. Values are clipped to `MAX_TAG` so a long
+/// name can never invalidate the whole tag list.
+fn fallback_tags(title: &str, url: Option<&str>) -> Vec<String> {
+    let candidate = url.and_then(main_domain).or_else(|| {
+        let title = title.trim();
+        if title.is_empty() {
+            None
+        } else {
+            Some(title.to_string())
+        }
+    });
+    candidate
+        .map(|tag| tag.chars().take(MAX_TAG).collect::<String>())
+        .map(|tag| tag.trim().to_string())
+        .filter(|tag| !tag.is_empty() && !tag.chars().any(char::is_control))
+        .into_iter()
+        .collect()
+}
+
 fn validated_password(password: &str) -> AppResult<()> {
     if password.len() > MAX_PASSWORD {
         return Err(AppError::InvalidName(format!(
@@ -412,6 +538,237 @@ fn decrypt(bytes: &[u8], passphrase: &str) -> AppResult<Vec<u8>> {
     plain.map_err(|_| AppError::Forbidden("wrong passphrase, or the export file is damaged".into()))
 }
 
+// --- plaintext import -------------------------------------------------------
+
+/// Decide what the picked file is. Extension is a hint, but content wins: the
+/// `NXVLT001` magic always means the encrypted format, and an `.nxvault` file
+/// without it is a corrupt/old export rather than CSV.
+fn detect_format(bytes: &[u8], path: &Path) -> AppResult<ImportFormat> {
+    if bytes.starts_with(EXPORT_MAGIC) {
+        return Ok(ImportFormat::NxVault);
+    }
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if extension == "nxvault" {
+        return Err(AppError::Parse(
+            "that .nxvault file is not a valid Nexus vault export".into(),
+        ));
+    }
+    if extension == "json" {
+        return Ok(ImportFormat::Json);
+    }
+    if extension == "csv" {
+        return Ok(ImportFormat::Csv);
+    }
+
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        AppError::Parse("that file is not a Nexus vault, JSON or CSV export".into())
+    })?;
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    if text.is_empty() {
+        return Err(AppError::Parse("that file is empty".into()));
+    }
+    if text.starts_with('{') || text.starts_with('[') {
+        Ok(ImportFormat::Json)
+    } else {
+        Ok(ImportFormat::Csv)
+    }
+}
+
+/// A JSON export may be a bare array of entries or `{ "entries": [...] }`
+/// (the shape of a decrypted Nexus export). A single object is treated as one
+/// entry, which makes hand-written files forgiving.
+fn parse_json_entries(bytes: &[u8]) -> AppResult<Vec<ExportEntry>> {
+    let value: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|error| AppError::Parse(format!("that file is not valid JSON: {error}")))?;
+    let items = match value {
+        serde_json::Value::Array(items) => items,
+        serde_json::Value::Object(mut map) => {
+            let envelope = map
+                .remove("entries")
+                .or_else(|| map.remove("Entries"))
+                .or_else(|| map.remove("items"))
+                .or_else(|| map.remove("Items"));
+            match envelope {
+                Some(serde_json::Value::Array(items)) => items,
+                Some(_) => {
+                    return Err(AppError::Parse(
+                        "the entries field in that JSON file is not an array".into(),
+                    ))
+                }
+                None => vec![serde_json::Value::Object(map)],
+            }
+        }
+        _ => {
+            return Err(AppError::Parse(
+                "a JSON export must be an array of entries or an object with an entries array"
+                    .into(),
+            ))
+        }
+    };
+    items
+        .into_iter()
+        .map(|item| {
+            serde_json::from_value::<ExportEntry>(item)
+                .map_err(|error| AppError::Parse(format!("invalid JSON vault entry: {error}")))
+        })
+        .collect()
+}
+
+/// Pick the delimiter from the header line. Spreadsheet exports are often
+/// tab- or semicolon-separated even when saved with a `.csv` name, so the
+/// delimiter with the most occurrences outside quotes wins.
+fn detect_delimiter(input: &str) -> char {
+    let header = input
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default();
+    let mut in_quotes = false;
+    let mut tabs = 0usize;
+    let mut semicolons = 0usize;
+    let mut commas = 0usize;
+    for ch in header.chars() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if !in_quotes {
+            match ch {
+                '\t' => tabs += 1,
+                ';' => semicolons += 1,
+                ',' => commas += 1,
+                _ => {}
+            }
+        }
+    }
+    if tabs > commas && tabs >= semicolons {
+        '\t'
+    } else if semicolons > commas && semicolons > tabs {
+        ';'
+    } else {
+        ','
+    }
+}
+
+/// Small RFC 4180 reader: quoted fields, doubled quotes and embedded newlines
+/// are handled without pulling in a CSV dependency for one import path.
+fn parse_csv_rows(input: &str, delimiter: char) -> AppResult<Vec<Vec<String>>> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut chars = input.chars().peekable();
+    let mut in_quotes = false;
+    let mut saw_content = false;
+
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    field.push('"');
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                field.push(ch);
+            }
+            continue;
+        }
+        match ch {
+            '"' if field.is_empty() => {
+                in_quotes = true;
+                saw_content = true;
+            }
+            ch if ch == delimiter => {
+                row.push(std::mem::take(&mut field));
+                saw_content = true;
+            }
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+                saw_content = false;
+            }
+            '\n' => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+                saw_content = false;
+            }
+            _ => {
+                field.push(ch);
+                saw_content = true;
+            }
+        }
+    }
+
+    if in_quotes {
+        return Err(AppError::Parse(
+            "the CSV file has an unterminated quoted field".into(),
+        ));
+    }
+    if saw_content || !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+/// Header-driven CSV import. Only `title` (or `name`) is required; every other
+/// column is optional. Header names are matched case-insensitively and accept
+/// the aliases people get from other password managers.
+fn parse_csv_entries(bytes: &[u8]) -> AppResult<Vec<ExportEntry>> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| AppError::Parse("the CSV file must be UTF-8 text".into()))?;
+    let text = text.trim_start_matches('\u{feff}');
+    let rows = parse_csv_rows(text, detect_delimiter(text))?;
+    let header_at = rows
+        .iter()
+        .position(|row| row.iter().any(|field| !field.trim().is_empty()))
+        .ok_or_else(|| AppError::Parse("the CSV file is empty".into()))?;
+    let header = &rows[header_at];
+
+    let column = |names: &[&str]| -> Option<usize> {
+        header.iter().position(|cell| {
+            let cell = cell.trim();
+            names.iter().any(|name| cell.eq_ignore_ascii_case(name))
+        })
+    };
+    let title_at = column(&["title", "name", "displayname", "display_name"])
+        .ok_or_else(|| AppError::Parse("the CSV needs a title or name column".into()))?;
+    let username_at = column(&["username", "login", "user", "email"]);
+    let password_at = column(&["password", "pass", "pwd"]);
+    let url_at = column(&["url", "website", "uri", "link"]);
+    let notes_at = column(&["notes", "note", "comment", "comments"]);
+    let tags_at = column(&["tags", "tag", "labels", "label"]);
+
+    let value = |row: &[String], at: Option<usize>| -> Option<String> {
+        at.and_then(|index| row.get(index))
+            .map(|field| field.trim().to_string())
+            .filter(|field| !field.is_empty())
+    };
+
+    let mut entries = Vec::new();
+    for row in rows.iter().skip(header_at + 1) {
+        if row.iter().all(|field| field.trim().is_empty()) {
+            continue;
+        }
+        entries.push(ExportEntry {
+            title: value(row, Some(title_at)).unwrap_or_default(),
+            username: value(row, username_at).unwrap_or_default(),
+            password: value(row, password_at),
+            url: value(row, url_at),
+            notes: value(row, notes_at),
+            tags: value(row, tags_at)
+                .map(|raw| split_tags(&raw))
+                .unwrap_or_default(),
+        });
+    }
+    Ok(entries)
+}
+
 // --- commands ---------------------------------------------------------------
 
 #[tauri::command]
@@ -496,6 +853,7 @@ pub async fn credential_save(app: AppHandle, input: CredentialInput) -> AppResul
 
 #[tauri::command]
 pub async fn credential_delete(app: AppHandle, id: String) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_CREDENTIAL)?;
     blocking(move || {
         let path = store_path(&app)?;
         let mut entries = load(&path)?;
@@ -523,8 +881,92 @@ pub async fn credential_delete(app: AppHandle, id: String) -> AppResult<()> {
     .await
 }
 
+/// Delete several entries behind ONE native confirmation. Looping
+/// `credential_delete` would raise one dialog per row, which is unusable for a
+/// bulk selection. Unknown ids are ignored (the visible list can be stale) and
+/// the command reports how many entries were actually removed.
+#[tauri::command]
+pub async fn credential_delete_many(app: AppHandle, ids: Vec<String>) -> AppResult<usize> {
+    crate::app_lock::guard(&app, crate::app_lock::DELETE_CREDENTIALS)?;
+    blocking(move || {
+        let mut wanted: Vec<String> = Vec::new();
+        for id in ids {
+            if !id.is_empty() && !wanted.contains(&id) {
+                wanted.push(id);
+            }
+        }
+        if wanted.is_empty() {
+            return Ok(0);
+        }
+
+        let path = store_path(&app)?;
+        let entries = load(&path)?;
+        let selected: Vec<&StoredCredential> = entries
+            .iter()
+            .filter(|entry| wanted.contains(&entry.id))
+            .collect();
+        if selected.is_empty() {
+            return Err(AppError::NotFound("those entries no longer exist".into()));
+        }
+
+        // Name a few so the dialog is informative without becoming a wall of
+        // text when dozens of rows are selected.
+        let mut lines: Vec<String> = selected
+            .iter()
+            .map(|entry| format!("• {}", entry.title))
+            .collect();
+        let listed = lines.len().min(10);
+        lines.truncate(listed);
+        let mut message = format!(
+            "{} entries and their saved passwords will be removed from this machine. \
+             This cannot be undone.\n\n{}",
+            selected.len(),
+            lines.join("\n")
+        );
+        if selected.len() > listed {
+            message.push_str(&format!("\n…and {} more", selected.len() - listed));
+        }
+
+        confirm_action(
+            &app,
+            "Delete these vault entries?",
+            &message,
+            "Delete",
+            true,
+        )?;
+
+        // Deleting a secret cannot be undone, so persist metadata for exactly
+        // the entries whose password was removed, even if one delete fails.
+        let mut removed: Vec<String> = Vec::new();
+        let mut failure: Option<AppError> = None;
+        for entry in &selected {
+            match delete_password(&entry.id) {
+                Ok(()) => removed.push(entry.id.clone()),
+                Err(error) => {
+                    if failure.is_none() {
+                        failure = Some(error);
+                    }
+                }
+            }
+        }
+
+        let keep: Vec<StoredCredential> = entries
+            .into_iter()
+            .filter(|entry| !removed.contains(&entry.id))
+            .collect();
+        save(&path, &keep)?;
+
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        Ok(removed.len())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn credential_reveal(app: AppHandle, id: String) -> AppResult<String> {
+    crate::app_lock::guard(&app, crate::app_lock::REVEAL_CREDENTIAL)?;
     blocking(move || {
         let path = store_path(&app)?;
         let entries = load(&path)?;
@@ -593,6 +1035,7 @@ pub fn credential_generate(
 
 #[tauri::command]
 pub async fn credential_export(app: AppHandle, passphrase: String) -> AppResult<Option<String>> {
+    crate::app_lock::guard(&app, crate::app_lock::EXPORT_CREDENTIALS)?;
     blocking(move || {
         use tauri_plugin_dialog::DialogExt;
 
@@ -646,21 +1089,95 @@ pub async fn credential_export(app: AppHandle, passphrase: String) -> AppResult<
     .await
 }
 
+/// Shared tail of every import format: validate, skip duplicates, store
+/// passwords, then persist the metadata in one write.
+fn apply_import(
+    app: &AppHandle,
+    entries: Vec<ExportEntry>,
+    kind: ImportFormat,
+) -> AppResult<ImportSummaryDto> {
+    let path = store_path(app)?;
+    let mut stored = load(&path)?;
+    let mut imported = 0usize;
+    let mut skipped = 0usize;
+    let stamp = now_ms();
+
+    for item in entries {
+        let Ok(title) = validated_title(&item.title) else {
+            skipped += 1;
+            continue;
+        };
+        let Ok(username) = validated_username(&item.username) else {
+            skipped += 1;
+            continue;
+        };
+        if stored.iter().any(|entry| {
+            entry.title.eq_ignore_ascii_case(&title)
+                && entry.username.eq_ignore_ascii_case(&username)
+        }) {
+            skipped += 1;
+            continue;
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        if let Some(password) = item.password.as_deref().filter(|value| !value.is_empty()) {
+            if validated_password(password).is_err() {
+                skipped += 1;
+                continue;
+            }
+            if let Err(error) = store_password(&id, password) {
+                let _ = delete_password(&id);
+                return Err(error);
+            }
+        }
+
+        let url = validated_url(item.url.as_deref()).unwrap_or(None);
+        let tags = if item.tags.iter().all(|tag| tag.trim().is_empty()) {
+            // No tags in the source: fall back to the main domain (or the name
+            // when there is no usable URL) so every imported row is findable.
+            fallback_tags(&title, url.as_deref())
+        } else {
+            validated_tags(&item.tags).unwrap_or_default()
+        };
+
+        stored.push(StoredCredential {
+            id,
+            title,
+            username,
+            url,
+            notes: validated_notes(item.notes.as_deref()).unwrap_or(None),
+            tags,
+            created_ms: stamp,
+            updated_ms: stamp,
+        });
+        imported += 1;
+    }
+
+    save(&path, &stored)?;
+    Ok(ImportSummaryDto {
+        imported,
+        skipped,
+        format: kind.as_str().to_string(),
+    })
+}
+
 #[tauri::command]
 pub async fn credential_import(
     app: AppHandle,
-    passphrase: String,
+    passphrase: Option<String>,
 ) -> AppResult<Option<ImportSummaryDto>> {
+    crate::app_lock::guard(&app, crate::app_lock::IMPORT_CREDENTIALS)?;
     blocking(move || {
         use tauri_plugin_dialog::DialogExt;
-
-        validated_passphrase(&passphrase)?;
 
         let Some(source) = app
             .dialog()
             .file()
-            .set_title("Import a vault export")
+            .set_title("Import a vault")
+            .add_filter("Vault files", &["nxvault", "json", "csv"])
             .add_filter("Nexus vault", &["nxvault"])
+            .add_filter("JSON", &["json"])
+            .add_filter("CSV", &["csv"])
             .blocking_pick_file()
             .and_then(|file| file.into_path().ok())
         else {
@@ -669,83 +1186,76 @@ pub async fn credential_import(
 
         let bytes = std::fs::read(&source)
             .map_err(|e| AppError::Io(format!("cannot read {}: {e}", source.display())))?;
-        let mut plain = decrypt(&bytes, &passphrase)?;
-        let payload: ExportPayload = serde_json::from_slice(&plain)
-            .map_err(|e| AppError::Parse(format!("that file is not a Nexus vault export: {e}")))?;
-        plain.zeroize();
+        if bytes.len() > MAX_IMPORT_BYTES {
+            return Err(AppError::InvalidName(
+                "that import file is larger than 10 MB".into(),
+            ));
+        }
 
-        if payload.version != EXPORT_VERSION {
-            return Err(AppError::Parse(format!(
-                "that export uses format version {}, which this build cannot read",
-                payload.version
+        let kind = detect_format(&bytes, &source)?;
+        let entries = match kind {
+            ImportFormat::NxVault => {
+                let passphrase = passphrase
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(|| {
+                        AppError::InvalidName(
+                            "this .nxvault file is encrypted — enter its passphrase and try again"
+                                .into(),
+                        )
+                    })?;
+                validated_passphrase(passphrase)?;
+
+                let mut plain = decrypt(&bytes, passphrase)?;
+                let payload: ExportPayload = serde_json::from_slice(&plain).map_err(|e| {
+                    AppError::Parse(format!("that file is not a Nexus vault export: {e}"))
+                })?;
+                plain.zeroize();
+
+                if payload.version != EXPORT_VERSION {
+                    return Err(AppError::Parse(format!(
+                        "that export uses format version {}, which this build cannot read",
+                        payload.version
+                    )));
+                }
+                payload.entries
+            }
+            ImportFormat::Json => parse_json_entries(&bytes)?,
+            ImportFormat::Csv => parse_csv_entries(&bytes)?,
+        };
+
+        if entries.is_empty() {
+            return Err(AppError::Parse("that import holds no entries".into()));
+        }
+        if entries.len() > MAX_IMPORT_ENTRIES {
+            return Err(AppError::InvalidName(format!(
+                "that import holds more than {MAX_IMPORT_ENTRIES} entries"
             )));
         }
-        if payload.entries.is_empty() {
-            return Err(AppError::Parse("that export holds no entries".into()));
-        }
 
-        confirm_action(
-            &app,
-            "Import this vault?",
-            &format!(
-                "{} entries from this file will be added to your vault. Entries whose \
-                 title and username already exist are skipped, never overwritten.",
-                payload.entries.len()
+        let (title, message) = match kind {
+            ImportFormat::NxVault => (
+                "Import this vault?".to_string(),
+                format!(
+                    "{} entries from this encrypted export will be added to your vault. \
+                     Entries whose title and username already exist are skipped, never overwritten.",
+                    entries.len()
+                ),
             ),
-            "Import",
-            false,
-        )?;
+            ImportFormat::Json | ImportFormat::Csv => (
+                format!("Import this {} file?", kind.as_str().to_uppercase()),
+                format!(
+                    "{} entries will be added to your vault. Entries whose title and username \
+                     already exist are skipped, never overwritten.\n\nThis file is not encrypted — \
+                     anyone who can open it can read its passwords. Delete it after importing.",
+                    entries.len()
+                ),
+            ),
+        };
+        confirm_action(&app, &title, &message, "Import", false)?;
 
-        let path = store_path(&app)?;
-        let mut entries = load(&path)?;
-        let mut imported = 0usize;
-        let mut skipped = 0usize;
-        let stamp = now_ms();
-
-        for item in payload.entries {
-            let Ok(title) = validated_title(&item.title) else {
-                skipped += 1;
-                continue;
-            };
-            let Ok(username) = validated_username(&item.username) else {
-                skipped += 1;
-                continue;
-            };
-            if entries.iter().any(|entry| {
-                entry.title.eq_ignore_ascii_case(&title)
-                    && entry.username.eq_ignore_ascii_case(&username)
-            }) {
-                skipped += 1;
-                continue;
-            }
-
-            let id = uuid::Uuid::new_v4().to_string();
-            if let Some(password) = item.password.as_deref().filter(|value| !value.is_empty()) {
-                if validated_password(password).is_err() {
-                    skipped += 1;
-                    continue;
-                }
-                if let Err(error) = store_password(&id, password) {
-                    let _ = delete_password(&id);
-                    return Err(error);
-                }
-            }
-
-            entries.push(StoredCredential {
-                id,
-                title,
-                username,
-                url: validated_url(item.url.as_deref()).unwrap_or(None),
-                notes: validated_notes(item.notes.as_deref()).unwrap_or(None),
-                tags: validated_tags(&item.tags).unwrap_or_default(),
-                created_ms: stamp,
-                updated_ms: stamp,
-            });
-            imported += 1;
-        }
-
-        save(&path, &entries)?;
-        Ok(Some(ImportSummaryDto { imported, skipped }))
+        Ok(Some(apply_import(&app, entries, kind)?))
     })
     .await
 }
@@ -775,6 +1285,120 @@ mod tests {
         bytes.extend_from_slice(&[0u8; 64]);
         assert!(decrypt(&bytes, "correct horse battery").is_err());
         assert!(decrypt(b"short", "correct horse battery").is_err());
+    }
+
+    #[test]
+    fn csv_import_reads_quoted_fields_aliases_and_tags() {
+        let csv = concat!(
+            "name,login,password,website,note,tags\r\n",
+            "\"Bank, personal\",me@example.com,\"pa\"\"ss\",https://bank.test,\"line1\nline2\",money;personal\r\n",
+            "Router,admin,secret,,,\r\n",
+        );
+        let entries = parse_csv_entries(csv.as_bytes()).expect("csv");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].title, "Bank, personal");
+        assert_eq!(entries[0].username, "me@example.com");
+        assert_eq!(entries[0].password.as_deref(), Some("pa\"ss"));
+        assert_eq!(entries[0].url.as_deref(), Some("https://bank.test"));
+        assert_eq!(entries[0].notes.as_deref(), Some("line1\nline2"));
+        assert_eq!(entries[0].tags, vec!["money", "personal"]);
+        assert_eq!(entries[1].title, "Router");
+        assert_eq!(entries[1].username, "admin");
+    }
+
+    #[test]
+    fn csv_import_accepts_tab_separated_files() {
+        let tsv = concat!(
+            "name\turl\tusername\tpassword\tnote\n",
+            "GitHub\thttps://github.com\tme@example.com\ts3cret\twork\n",
+        );
+        let entries = parse_csv_entries(tsv.as_bytes()).expect("tsv");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "GitHub");
+        assert_eq!(entries[0].url.as_deref(), Some("https://github.com"));
+        assert_eq!(entries[0].username, "me@example.com");
+        assert_eq!(entries[0].password.as_deref(), Some("s3cret"));
+        assert_eq!(entries[0].notes.as_deref(), Some("work"));
+    }
+
+    #[test]
+    fn csv_import_needs_a_title_column() {
+        let error = parse_csv_entries(b"username,password\nadmin,secret\n").unwrap_err();
+        assert!(matches!(error, AppError::Parse(_)));
+    }
+
+    #[test]
+    fn main_domain_drops_subdomains_and_keeps_two_part_suffixes() {
+        assert_eq!(
+            main_domain("https://mail.google.com/mail/u/0").as_deref(),
+            Some("google.com")
+        );
+        assert_eq!(
+            main_domain("http://www.example.co.uk:8080/path").as_deref(),
+            Some("example.co.uk")
+        );
+        assert_eq!(
+            main_domain("https://user:pass@sub.example.com:443/x").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(
+            main_domain("https://github.com").as_deref(),
+            Some("github.com")
+        );
+        assert_eq!(
+            main_domain("https://localhost:3000").as_deref(),
+            Some("localhost")
+        );
+        assert_eq!(main_domain(""), None);
+    }
+
+    #[test]
+    fn fallback_tags_prefer_the_domain_then_the_title() {
+        assert_eq!(
+            fallback_tags("Google", Some("https://accounts.google.com/signin")),
+            vec!["google.com".to_string()]
+        );
+        assert_eq!(fallback_tags("My Bank", None), vec!["My Bank".to_string()]);
+        assert_eq!(fallback_tags("   ", None), Vec::<String>::new());
+    }
+
+    #[test]
+    fn fallback_tags_clip_a_long_title_to_the_tag_limit() {
+        let long = "x".repeat(MAX_TAG + 10);
+        let tags = fallback_tags(&long, None);
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].chars().count(), MAX_TAG);
+    }
+
+    #[test]
+    fn json_import_accepts_a_bare_array_or_an_entries_envelope() {
+        let bare = br#"[{"title":"A","username":"u","tags":["x","y"]}]"#;
+        let entries = parse_json_entries(bare).expect("bare array");
+        assert_eq!(entries[0].title, "A");
+        assert_eq!(entries[0].tags, vec!["x", "y"]);
+
+        let wrapped = br#"{"version":1,"entries":[{"name":"B","login":"v","tags":"x;y"}]}"#;
+        let entries = parse_json_entries(wrapped).expect("envelope");
+        assert_eq!(entries[0].title, "B");
+        assert_eq!(entries[0].username, "v");
+        assert_eq!(entries[0].tags, vec!["x", "y"]);
+    }
+
+    #[test]
+    fn import_format_uses_magic_extension_and_content() {
+        assert_eq!(
+            detect_format(EXPORT_MAGIC, Path::new("x.nxvault")).unwrap(),
+            ImportFormat::NxVault
+        );
+        assert_eq!(
+            detect_format(br#"[{"title":"x"}]"#, Path::new("x.txt")).unwrap(),
+            ImportFormat::Json
+        );
+        assert_eq!(
+            detect_format(b"title,username\nA,b\n", Path::new("x.csv")).unwrap(),
+            ImportFormat::Csv
+        );
+        assert!(detect_format(b"nope", Path::new("x.nxvault")).is_err());
     }
 
     #[test]

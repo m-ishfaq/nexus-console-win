@@ -45,6 +45,19 @@ export function useDeleteCredential() {
   });
 }
 
+/** Delete several entries at once. One native confirmation in Rust covers the
+ * whole selection; the command resolves with the number actually removed. */
+export function useDeleteCredentials() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { label: 'Deleting vault entries' },
+    mutationFn: (ids: string[]) => ipc(CMD.CREDENTIAL_DELETE_MANY, { ids }, z.number()),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: credentialsKey });
+    },
+  });
+}
+
 /** Fetch one password for an explicit reveal/copy. Never cached. */
 export function useRevealCredential() {
   return useMutation({
@@ -71,7 +84,8 @@ export function useImportVault() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { label: 'Importing vault' },
-    mutationFn: (passphrase: string) =>
+    // `null` for plaintext JSON/CSV; required only for an encrypted .nxvault.
+    mutationFn: (passphrase: string | null) =>
       ipc(CMD.CREDENTIAL_IMPORT, { passphrase }, importSummarySchema.nullable()),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: credentialsKey });

@@ -148,6 +148,7 @@ pub async fn stop_service(
     _ctx: State<'_, AppContext>,
     app: AppHandle,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::STOP_SERVICE)?;
     let stopped = tauri::async_runtime::spawn_blocking({
         let name = name.clone();
         move || crate::platform::windows::services::stop(&name)
@@ -178,8 +179,9 @@ pub async fn restart_service(
     name: String,
     _linked: bool,
     _ctx: State<'_, AppContext>,
-    _app: AppHandle,
+    app: AppHandle,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::RESTART_SERVICE)?;
     tauri::async_runtime::spawn_blocking(move || crate::platform::windows::services::restart(&name))
         .await
         .map_err(|e| AppError::Shell(format!("service task failed: {e}")))?
@@ -187,7 +189,11 @@ pub async fn restart_service(
 
 #[cfg(windows)]
 #[tauri::command]
-pub async fn redis_service_action(action: String, name: String) -> AppResult<()> {
+pub async fn redis_service_action(app: AppHandle, action: String, name: String) -> AppResult<()> {
+    // `start` is harmless; stopping a live Redis drops whatever is using it.
+    if action == "stop" {
+        crate::app_lock::guard(&app, crate::app_lock::STOP_SERVICE)?;
+    }
     crate::platform::windows::services::redis_service_action(&action, &name)
 }
 
@@ -196,7 +202,12 @@ pub async fn redis_service_action(action: String, name: String) -> AppResult<()>
 /// never asks for administrator rights speculatively (D-007).
 #[cfg(windows)]
 #[tauri::command]
-pub async fn service_action_elevated(name: String, action: String) -> AppResult<()> {
+pub async fn service_action_elevated(
+    app: AppHandle,
+    name: String,
+    action: String,
+) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::ELEVATED_SERVICE_ACTION)?;
     tauri::async_runtime::spawn_blocking(move || {
         let action = crate::platform::windows::elevate::ServiceAction::parse(&action)?;
         crate::platform::windows::elevate::run(action, &name)
@@ -269,6 +280,7 @@ pub async fn uninstall_formula(
     _ctx: State<'_, AppContext>,
     app: AppHandle,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::UNINSTALL_PACKAGE)?;
     tauri::async_runtime::spawn_blocking(move || {
         super::confirm_action(
             &app,
@@ -563,7 +575,11 @@ pub async fn restart_service(
 /// pretending it did something.
 #[cfg(not(windows))]
 #[tauri::command]
-pub async fn service_action_elevated(_name: String, _action: String) -> AppResult<()> {
+pub async fn service_action_elevated(
+    _app: AppHandle,
+    _name: String,
+    _action: String,
+) -> AppResult<()> {
     Err(AppError::Forbidden(
         "per-action elevation is only used on Windows".into(),
     ))
@@ -573,7 +589,11 @@ pub async fn service_action_elevated(_name: String, _action: String) -> AppResul
 /// covers redis there. Refuses rather than silently doing nothing.
 #[cfg(not(windows))]
 #[tauri::command]
-pub async fn redis_service_action(_action: String, _name: String) -> AppResult<()> {
+pub async fn redis_service_action(
+    _app: AppHandle,
+    _action: String,
+    _name: String,
+) -> AppResult<()> {
     Err(AppError::NotFound(
         "Redis is managed through brew services on this platform".into(),
     ))
@@ -730,6 +750,7 @@ pub async fn uninstall_formula(
     ctx: State<'_, AppContext>,
     app: AppHandle,
 ) -> AppResult<()> {
+    crate::app_lock::guard(&app, crate::app_lock::UNINSTALL_PACKAGE)?;
     validate::validate_formula(&name)?;
     let bin = brew_bin(&ctx)?.to_string();
     tauri::async_runtime::spawn_blocking(move || {

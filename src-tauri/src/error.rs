@@ -36,6 +36,10 @@ pub enum AppError {
     /// an empty result: the UI should explain, never imply "nothing here".
     #[error("{0}")]
     Unsupported(String),
+    /// The app lock is on and this action needs the password first. The
+    /// frontend catches this kind, asks for it, and retries once.
+    #[error("{0}")]
+    Locked(String),
 }
 
 impl AppError {
@@ -51,6 +55,7 @@ impl AppError {
             AppError::Busy(_) => "busy",
             AppError::Unsupported(_) => "unsupported",
             AppError::UntrustedTap(_) => "untrustedTap",
+            AppError::Locked(_) => "locked",
         }
     }
 }
