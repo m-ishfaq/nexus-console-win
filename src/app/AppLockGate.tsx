@@ -154,8 +154,8 @@ export const AppLockGate = () => {
           {error && <p className="text-[11px] text-danger">{error}</p>}
 
           <p className="text-[11px] text-fg-subtle">
-            Windows checks your identity; Nexus never sees your PIN or biometrics.
-            Cancelling leaves the action undone.
+            Windows checks your identity; Nexus never sees your PIN or biometrics. Cancelling leaves
+            the action undone.
           </p>
 
           <div className="flex items-center justify-end gap-2">

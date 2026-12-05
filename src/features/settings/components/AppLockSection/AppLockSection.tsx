@@ -153,8 +153,8 @@ export const AppLockSection = () => {
         <div className="divide-y divide-border">
           {data.corrupted && (
             <p className="mb-2 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
-              The lock file could not be read, so protection is currently off. Turn the lock
-              on to replace it.
+              The lock file could not be read, so protection is currently off. Turn the lock on to
+              replace it.
             </p>
           )}
 
@@ -317,8 +317,8 @@ export const AppLockSection = () => {
             </div>
             <p className="mt-3 border-t border-border/70 pt-2 text-[11px] text-fg-subtle">
               This is a convenience gate, not disk encryption. It keeps someone using an
-              already-open window out of destructive actions; it does not scramble files or
-              defend against access to your Windows account.
+              already-open window out of destructive actions; it does not scramble files or defend
+              against access to your Windows account.
             </p>
           </details>
         </div>
@@ -370,9 +370,7 @@ export const AppLockSection = () => {
             </button>
 
             {helloProblem && <p className="text-[11px] text-fg-subtle">{helloProblem}</p>}
-            {hello.isError && (
-              <p className="text-[11px] text-danger">{hello.error.message}</p>
-            )}
+            {hello.isError && <p className="text-[11px] text-danger">{hello.error.message}</p>}
 
             <div className="flex justify-end pt-1">
               <Button type="button" variant="ghost" size="sm" onClick={close}>
@@ -384,12 +382,7 @@ export const AppLockSection = () => {
       )}
 
       {dialog && dialog !== 'choose' && (
-        <AppLockPasswordDialog
-          mode={dialog}
-          pending={pending}
-          onCancel={close}
-          onSubmit={submit}
-        />
+        <AppLockPasswordDialog mode={dialog} pending={pending} onCancel={close} onSubmit={submit} />
       )}
     </SettingsSection>
   );

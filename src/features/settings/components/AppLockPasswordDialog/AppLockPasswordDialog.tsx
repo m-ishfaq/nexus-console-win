@@ -5,11 +5,7 @@ import { Dialog } from '@/shared/ui/Dialog';
 import { Spinner } from '@/shared/ui/Spinner';
 
 export type AppLockDialogMode =
-  | 'enable'
-  | 'change'
-  | 'disable'
-  | 'switch-to-hello'
-  | 'switch-to-password';
+  'enable' | 'change' | 'disable' | 'switch-to-hello' | 'switch-to-password';
 
 export interface AppLockDialogValues {
   current: string;
@@ -20,10 +16,7 @@ const field =
   'w-full rounded-lg border border-border bg-paper px-2.5 py-1.5 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent';
 const label = 'text-xs font-medium text-fg-muted';
 
-const copy: Record<
-  AppLockDialogMode,
-  { title: string; description: string; action: string }
-> = {
+const copy: Record<AppLockDialogMode, { title: string; description: string; action: string }> = {
   enable: {
     title: 'Turn on the app lock',
     description:
@@ -49,8 +42,7 @@ const copy: Record<
   },
   'switch-to-password': {
     title: 'Use a password instead',
-    description:
-      'Choose a new password. Windows Hello will ask you to confirm the switch first.',
+    description: 'Choose a new password. Windows Hello will ask you to confirm the switch first.',
     action: 'Switch to password',
   },
 };
@@ -78,16 +70,12 @@ export const AppLockPasswordDialog = ({
     firstRef.current?.focus();
   }, []);
 
-  const needsCurrent =
-    mode === 'change' || mode === 'disable' || mode === 'switch-to-hello';
-  const needsNew =
-    mode === 'enable' || mode === 'change' || mode === 'switch-to-password';
+  const needsCurrent = mode === 'change' || mode === 'disable' || mode === 'switch-to-hello';
+  const needsNew = mode === 'enable' || mode === 'change' || mode === 'switch-to-password';
   const longEnough = next.length >= 8;
   const matches = !needsNew || next === confirm;
   const canSubmit =
-    !pending &&
-    (!needsNew || (longEnough && matches)) &&
-    (!needsCurrent || current.length > 0);
+    !pending && (!needsNew || (longEnough && matches)) && (!needsCurrent || current.length > 0);
 
   const text = copy[mode];
   const Icon =
@@ -135,9 +123,7 @@ export const AppLockPasswordDialog = ({
           <>
             <label className="block space-y-1">
               <span className={label}>
-                {mode === 'change' || mode === 'switch-to-password'
-                  ? 'New password'
-                  : 'Password'}
+                {mode === 'change' || mode === 'switch-to-password' ? 'New password' : 'Password'}
               </span>
               <input
                 ref={needsCurrent ? undefined : firstRef}
@@ -167,14 +153,13 @@ export const AppLockPasswordDialog = ({
         )}
 
         <p className="text-[11px] text-fg-subtle">
-          This is a convenience gate, not disk encryption: files on this machine are not
-          scrambled, and someone with access to your Windows account can remove the lock file.
+          This is a convenience gate, not disk encryption: files on this machine are not scrambled,
+          and someone with access to your Windows account can remove the lock file.
         </p>
 
         {mode === 'switch-to-hello' && (
           <p className="text-[11px] text-fg-subtle">
-            After the switch, no password is stored by Nexus; Windows Hello verifies you
-            instead.
+            After the switch, no password is stored by Nexus; Windows Hello verifies you instead.
           </p>
         )}
 

@@ -6,10 +6,7 @@ import { requestUnlock } from './unlock';
 
 /** Never auto-unlock for the unlock command itself — a `locked` reply there
  * would recurse into a second password prompt. */
-const NO_AUTO_UNLOCK = new Set<string>([
-  CMD.APP_LOCK_UNLOCK,
-  CMD.APP_LOCK_UNLOCK_HELLO,
-]);
+const NO_AUTO_UNLOCK = new Set<string>([CMD.APP_LOCK_UNLOCK, CMD.APP_LOCK_UNLOCK_HELLO]);
 
 /** The one typed IPC entry point: invoke a Rust command and zod-validate its
  * result at the trust boundary. Only this module talks to @tauri-apps/api.

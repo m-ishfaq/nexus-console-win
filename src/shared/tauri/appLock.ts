@@ -71,10 +71,7 @@ export const appLockSwitchToHello = (current: string): Promise<AppLockStatus> =>
 export const appLockSwitchToPassword = (newPassword: string): Promise<AppLockStatus> =>
   ipc(CMD.APP_LOCK_SWITCH_TO_PASSWORD, { newPassword }, appLockStatusSchema);
 
-export const appLockChange = (
-  current: string,
-  newPassword: string,
-): Promise<AppLockStatus> =>
+export const appLockChange = (current: string, newPassword: string): Promise<AppLockStatus> =>
   ipc(CMD.APP_LOCK_CHANGE, { current, newPassword }, appLockStatusSchema);
 
 /** The password is omitted for a Hello lock; Rust refuses instead of guessing. */

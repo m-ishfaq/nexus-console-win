@@ -54,22 +54,18 @@ function useLockMutation<TArg>(fn: (arg: TArg) => Promise<AppLockStatus>) {
 
 export const useEnableAppLock = () => useLockMutation<string>(appLockEnable);
 
-export const useEnableAppLockHello = () =>
-  useLockMutation<void>(() => appLockEnableHello());
+export const useEnableAppLockHello = () => useLockMutation<void>(() => appLockEnableHello());
 
-export const useSwitchAppLockToHello = () =>
-  useLockMutation<string>(appLockSwitchToHello);
+export const useSwitchAppLockToHello = () => useLockMutation<string>(appLockSwitchToHello);
 
-export const useSwitchAppLockToPassword = () =>
-  useLockMutation<string>(appLockSwitchToPassword);
+export const useSwitchAppLockToPassword = () => useLockMutation<string>(appLockSwitchToPassword);
 
 export const useChangeAppLock = () =>
   useLockMutation<{ current: string; next: string }>(({ current, next }) =>
     appLockChange(current, next),
   );
 
-export const useDisableAppLock = () =>
-  useLockMutation<string | undefined>(appLockDisable);
+export const useDisableAppLock = () => useLockMutation<string | undefined>(appLockDisable);
 
 export const useSetAppLockGrace = () => useLockMutation<number>(appLockSetGrace);
 
