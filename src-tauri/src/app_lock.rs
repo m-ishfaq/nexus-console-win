@@ -79,6 +79,8 @@ pub const TOGGLE_STARTUP: &str = "toggle_startup";
 pub const DOCTOR_FIX: &str = "doctor_fix";
 pub const VSCODE_CLEANUP: &str = "vscode_cleanup";
 pub const VSCODE_VACUUM: &str = "vscode_vacuum";
+pub const TEMP_CLEAN: &str = "temp_clean";
+pub const FILE_DELETE: &str = "file_delete";
 pub const CLEAR_ACTIVITY: &str = "clear_activity";
 pub const DELETE_CHAT: &str = "delete_chat";
 pub const DELETE_LIVE_CHAT: &str = "delete_live_chat";
@@ -184,6 +186,16 @@ pub const PROTECTED: &[ProtectedAction] = &[
     ProtectedAction {
         id: VSCODE_VACUUM,
         label: "Compact VS Code databases",
+        group: "Cleanup & history",
+    },
+    ProtectedAction {
+        id: TEMP_CLEAN,
+        label: "Delete temporary files",
+        group: "Cleanup & history",
+    },
+    ProtectedAction {
+        id: FILE_DELETE,
+        label: "Move a file to the Recycle Bin",
         group: "Cleanup & history",
     },
     ProtectedAction {

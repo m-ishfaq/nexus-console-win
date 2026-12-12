@@ -7,6 +7,7 @@
 
 pub mod elevate;
 pub mod env;
+pub mod files;
 pub mod hello;
 pub mod hosts;
 pub mod metrics;
@@ -18,4 +19,6 @@ pub mod services;
 pub mod startup;
 pub mod supervisor;
 pub mod system;
+pub mod temp;
+pub mod webview;
 pub mod wsl;

@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setActiveTab } from '@/shared/state/uiSlice';
 import { useModuleEnabled, useVisibleNav } from '@/shared/modules';
 import { cn } from '@/shared/lib/cn';
+import { isWindows } from '@/shared/lib/platform';
 import { ServicesBadge } from './ServicesBadge';
 import { groupNav } from './Sidebar.groups';
 
@@ -31,24 +32,25 @@ export const Sidebar = () => {
     // without pushing the footer out of view. The footer is sibling to the
     // scroll area, never inside it.
     <aside className="flex h-full min-h-0 w-60 shrink-0 flex-col border-r border-border/80 bg-paper/75 p-4 backdrop-blur-2xl">
-      {/* pt-8 clears the inset traffic lights (overlay titlebar); drag-region
-          "deep" makes the logo/title draggable too — interactive children still
-          work normally, only this element's own background + non-interactive
-          children become drag handles. */}
-      <div
-        data-tauri-drag-region="deep"
-        className="mb-4 flex shrink-0 items-center gap-3 px-1 pt-8"
-      >
-        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl shadow-sm ring-1 ring-border/70">
-          <img src={logo} alt="" draggable={false} className="h-full w-full object-cover" />
+      {/* macOS only: the overlay titlebar's traffic lights sit in this corner, so
+          the brand needs pt-8 to clear them. Windows puts the brand in the shared
+          TitleBar instead — rendering it here too would duplicate the header. */}
+      {!isWindows && (
+        <div
+          data-tauri-drag-region="deep"
+          className="mb-4 flex shrink-0 items-center gap-3 px-1 pt-8"
+        >
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl shadow-sm ring-1 ring-border/70">
+            <img src={logo} alt="" draggable={false} className="h-full w-full object-cover" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold tracking-tight text-fg">Nexus Console</p>
+            <p className="truncate text-[11px] tracking-wide text-fg-subtle uppercase">
+              Windows workspace
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold tracking-tight text-fg">Nexus Console</p>
-          <p className="truncate text-[11px] tracking-wide text-fg-subtle uppercase">
-            Windows workspace
-          </p>
-        </div>
-      </div>
+      )}
 
       <nav className="min-h-0 flex-1 overflow-y-auto pr-1">
         {sections.map((section, index) => (

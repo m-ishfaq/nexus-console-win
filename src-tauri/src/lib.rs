@@ -60,6 +60,14 @@ pub fn run() {
             app.manage(session::SessionServices::default());
             app.manage(app_lock::AppLock::new(app.path().app_data_dir()?));
             tray::build_tray(app.handle())?;
+            // Windows draws its own titlebar in the React shell (brand + window
+            // controls); keeping the native frame would show a second, duplicate
+            // header. macOS keeps the native overlay titlebar/traffic lights.
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_decorations(false);
+                platform::windows::webview::disable_browser_accelerators(&window);
+            }
             // Profiles the user marked `autoStart`. Delayed so the window paints
             // first; started once per launch, never confirmed, never on a reload.
             {
@@ -249,6 +257,20 @@ pub fn run() {
             commands::env::env_path_set,
             commands::startup::startup_list,
             commands::startup::startup_set_enabled,
+            commands::temp::temp_scan,
+            commands::temp::temp_clean,
+            commands::files::files_drives,
+            commands::files::files_list,
+            commands::files::files_open,
+            commands::files::files_reveal,
+            commands::files::files_properties,
+            commands::files::files_search,
+            commands::files::files_preview,
+            commands::files::files_places,
+            commands::files::files_open_terminal,
+            commands::files::files_new_folder,
+            commands::files::files_rename,
+            commands::files::files_delete,
             pty::pty_open,
             pty::pty_write,
             pty::pty_resize,

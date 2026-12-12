@@ -6,10 +6,14 @@ import { setActiveTab } from '@/shared/state/uiSlice';
 import { setDrawerOpen, toggleMaximized } from '@/shared/state/terminalsSlice';
 import { quitApp } from '@/shared/tauri';
 
-/** Global macOS-style shortcuts: Cmd+1..N switch tabs in sidebar order, Cmd+,
- * opens Settings (the standard "Preferences" shortcut), Cmd+F focuses the active
- * tab's search/filter input, if it has one (marked `data-nx-page-search`;
- * Sessions/Settings have none, so Cmd+F is a no-op there).
+/** Global shortcuts: Cmd/Ctrl+1..N switch tabs in sidebar order, Cmd/Ctrl+,
+ * opens Settings (the standard "Preferences" shortcut), Cmd/Ctrl+F focuses the
+ * active tab's search/filter input, if it has one (marked
+ * `data-nx-page-search`; Sessions/Settings have none, so it is a no-op there).
+ *
+ * Both modifiers are accepted because the app ships on Windows (Ctrl) and keeps
+ * the upstream macOS behaviour (Cmd). Shortcuts are skipped while a text field
+ * or terminal has focus, so Ctrl+1 in a shell is not stolen.
  *
  * The numbers are derived from the VISIBLE tabs, so a disabled module never
  * leaves a dead key and the run is always contiguous. */
@@ -39,9 +43,11 @@ export function useKeyboardShortcuts(): void {
       }
       // Windows parity: Ctrl+` toggles the terminal, Ctrl+Shift+` maximizes it.
       // Skipped while typing, so a shell or Notepad never loses a keystroke.
+      const target = e.target as HTMLElement | null;
+      const typing =
+        !!target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === '`') {
-        const target = e.target as HTMLElement | null;
-        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+        if (typing) return;
         e.preventDefault();
         const terminal = terminalRef.current;
         if (!terminal.hasSessions) return;
@@ -49,7 +55,8 @@ export function useKeyboardShortcuts(): void {
         else dispatch(setDrawerOpen(!terminal.drawerOpen));
         return;
       }
-      if (!e.metaKey || e.altKey || e.ctrlKey) return;
+      // Ctrl on Windows, Cmd on macOS. Alt combos belong to the OS/other apps.
+      if ((!e.ctrlKey && !e.metaKey) || e.altKey || typing) return;
 
       const tabs = tabsRef.current;
       const nth = Number(e.key);

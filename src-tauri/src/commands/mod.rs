@@ -24,6 +24,7 @@ pub mod database_servers;
 pub mod database_transfer;
 pub mod docker;
 pub mod env;
+pub mod files;
 pub mod freebuff;
 pub mod hosts;
 pub mod notepad;
@@ -32,6 +33,7 @@ pub mod profiles;
 pub mod qoder;
 pub mod runtime;
 pub mod startup;
+pub mod temp;
 pub mod tool_report;
 pub mod wsl;
 

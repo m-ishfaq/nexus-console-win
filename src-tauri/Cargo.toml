@@ -49,6 +49,9 @@ rand = "0.8"
 zeroize = "1"
 # UUIDs for profile IDs, vault entries and other local records.
 uuid = { version = "1", features = ["v4"] }
+# Sends Files-page deletes to the Windows Recycle Bin (and the macOS Trash)
+# instead of unlinking them permanently.
+trash = "5"
 # Database credentials live in the OS vault (Windows Credential Manager /
 # macOS Keychain), never in a JSON file and never in a process argument.
 [target.'cfg(windows)'.dependencies.keyring]
@@ -71,6 +74,10 @@ libc = "0.2.186"
 # assigned to a job, then resumed — so every child it spawns is owned by us and
 # KILL_ON_JOB_CLOSE leaves nothing behind if Nexus exits.
 [target.'cfg(windows)'.dependencies]
+# WebView2 settings: disable the browser's own accelerators (Ctrl+P/F/R, F5,
+# devtools) in release builds so the packaged app behaves like a desktop app.
+# The same crate Tauri/wry already uses, pinned to its locked major version.
+webview2-com = "0.39"
 windows-sys = { version = "0.60", features = [
   "Win32_Foundation",
   "Win32_Security",

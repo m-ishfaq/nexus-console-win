@@ -25,6 +25,7 @@ export const TABS = [
   'hosts',
   'env',
   'startup',
+  'files',
   'settings',
 ] as const;
 export type Tab = (typeof TABS)[number];

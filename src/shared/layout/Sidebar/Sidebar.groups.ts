@@ -32,7 +32,7 @@ const SECTIONS: { id: string; label: string | null; tabs: Tab[] }[] = [
   {
     id: 'system',
     label: 'System',
-    tabs: ['wsl', 'hosts', 'env', 'startup', 'doctor'],
+    tabs: ['wsl', 'hosts', 'env', 'startup', 'files', 'doctor'],
   },
   {
     id: 'settings',

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import logo from '@/assets/logo.png';
+import { isWindows } from '@/shared/lib/platform';
 import {
   ALL_MODULES,
   MODULES,
@@ -70,8 +71,8 @@ export const WelcomeScreen = () => {
         };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-auto bg-canvas text-fg">
-      <div data-tauri-drag-region className="h-7 w-full shrink-0" />
+    <div className="flex h-full w-full flex-col overflow-auto bg-canvas text-fg">
+      {!isWindows && <div data-tauri-drag-region className="h-7 w-full shrink-0" />}
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 px-8 py-10">
         <motion.header {...rise(0)} className="flex flex-col gap-3">
           <div className="flex items-center gap-3">

@@ -30,5 +30,6 @@ export const PAGES: Record<Tab, ComponentType> = {
   hosts: lazy(() => import('@/features/system').then((m) => ({ default: m.HostsPage }))),
   env: lazy(() => import('@/features/system').then((m) => ({ default: m.EnvPage }))),
   startup: lazy(() => import('@/features/system').then((m) => ({ default: m.StartupPage }))),
+  files: lazy(() => import('@/features/system').then((m) => ({ default: m.FilesPage }))),
   settings: lazy(() => import('@/features/settings').then((m) => ({ default: m.SettingsPage }))),
 };

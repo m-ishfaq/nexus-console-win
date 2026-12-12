@@ -28,7 +28,8 @@ const GLOBAL_SHORTCUTS: [string, string][] = [
   ['Ctrl + `', 'Show or hide the terminal panel'],
   ['Ctrl + Shift + `', 'Maximize or restore the terminal'],
   ['Ctrl + Shift + Q', 'Quit Nexus completely (the window X only hides it)'],
-  ['Cmd + 1…9 / Cmd + ,', 'Jump to a tab / open Settings (macOS builds)'],
+  ['Ctrl + 1…9 / Ctrl + ,', 'Jump to a tab / open Settings (Cmd on macOS builds)'],
+  ['Ctrl + F', "Focus the current page's search field, when it has one"],
 ];
 
 const NOTEPAD_SHORTCUTS: [string, string][] = [

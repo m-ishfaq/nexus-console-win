@@ -11,10 +11,147 @@
 
 use serde::Serialize;
 
+use crate::error::AppResult;
+
 #[cfg(unix)]
 pub mod unix;
 #[cfg(windows)]
 pub mod windows;
+
+/// One fixed local disk, as the Temp files page shows it.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixedDrive {
+    /// Normalised drive letter, e.g. `C:`.
+    pub letter: String,
+    /// Volume label; empty when Windows reports none.
+    pub label: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+}
+
+/// One logical disk, as the Files page shows it: every attached drive, not only
+/// fixed disks, with its type and free space.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogicalDrive {
+    /// Normalised drive letter, e.g. `C:`.
+    pub letter: String,
+    /// Volume label; empty when Windows reports none.
+    pub label: String,
+    /// `fixed`, `removable`, `network`, `cdrom`, `ramdisk` or `unknown`.
+    pub drive_type: String,
+    pub file_system: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+    /// False for an optical drive with no disc (the size is not known then).
+    pub ready: bool,
+}
+
+/// One temporary folder discovered by the platform layer. The `id` is the only
+/// value the frontend may send back; it never names a path.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone)]
+pub struct TempRoot {
+    pub id: String,
+    pub label: String,
+    pub path: std::path::PathBuf,
+    /// `C:` when the path is drive-rooted, otherwise empty.
+    pub drive: String,
+    /// `user`, `system` or `drive`.
+    pub kind: String,
+}
+
+#[cfg(windows)]
+pub fn fixed_drives() -> AppResult<Vec<FixedDrive>> {
+    windows::temp::fixed_drives()
+}
+
+#[cfg(not(windows))]
+pub fn fixed_drives() -> AppResult<Vec<FixedDrive>> {
+    Err(crate::error::AppError::Unsupported(
+        "Temporary-file cleanup is available on Windows only.".into(),
+    ))
+}
+
+#[cfg(windows)]
+pub fn logical_drives() -> AppResult<Vec<LogicalDrive>> {
+    windows::files::logical_drives()
+}
+
+#[cfg(not(windows))]
+pub fn logical_drives() -> AppResult<Vec<LogicalDrive>> {
+    Err(crate::error::AppError::Unsupported(
+        "The Files browser is available on Windows only.".into(),
+    ))
+}
+
+/// Ask Explorer to open the folder containing `path`.
+#[cfg(windows)]
+pub fn reveal_path(path: &std::path::Path) -> AppResult<()> {
+    windows::files::reveal(path)
+}
+
+#[cfg(not(windows))]
+pub fn reveal_path(_path: &std::path::Path) -> AppResult<()> {
+    Err(crate::error::AppError::Unsupported(
+        "The Files browser is available on Windows only.".into(),
+    ))
+}
+
+/// Ask Explorer to open `path` (a folder opens itself; a file opens with its
+/// registered app).
+#[cfg(windows)]
+pub fn open_path(path: &std::path::Path) -> AppResult<()> {
+    windows::files::open(path)
+}
+
+#[cfg(not(windows))]
+pub fn open_path(_path: &std::path::Path) -> AppResult<()> {
+    Err(crate::error::AppError::Unsupported(
+        "The Files browser is available on Windows only.".into(),
+    ))
+}
+
+/// Open an interactive PowerShell window in `path`.
+#[cfg(windows)]
+pub fn open_terminal(path: &std::path::Path) -> AppResult<()> {
+    windows::files::open_terminal(path)
+}
+
+#[cfg(not(windows))]
+pub fn open_terminal(_path: &std::path::Path) -> AppResult<()> {
+    Err(crate::error::AppError::Unsupported(
+        "Opening a terminal from the Files page is available on Windows only.".into(),
+    ))
+}
+
+#[cfg(windows)]
+pub fn temp_roots(drives: &[FixedDrive]) -> Vec<TempRoot> {
+    windows::temp::temp_roots(drives)
+}
+
+#[cfg(not(windows))]
+pub fn temp_roots(_drives: &[FixedDrive]) -> Vec<TempRoot> {
+    Vec::new()
+}
+
+/// True for symlinks, junctions and any other reparse point. Temp cleanup
+/// skips them instead of following a link out of the folder it was told to
+/// clean.
+#[cfg(windows)]
+pub fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+pub fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
+}
 
 /// Whether Windows Hello can be used right now, as the OS reports it.
 /// Serializes as `available`, `deviceNotPresent`, … for the Settings panel.

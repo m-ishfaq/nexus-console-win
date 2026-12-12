@@ -5,7 +5,7 @@ export interface SegmentOption<T extends string> {
 
 export interface SegmentedControlProps<T extends string> {
   value: T;
-  options: SegmentOption<T>[];
+  options: readonly SegmentOption<T>[];
   onChange: (value: T) => void;
   ariaLabel?: string;
 }

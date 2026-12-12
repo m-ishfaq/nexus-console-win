@@ -204,14 +204,14 @@ Rust verifies the password and the retry is still gated. `app_lock_change` and
 Settings dialog shows the error instead of opening the global unlock prompt; they share the
 same failure counter and 30 s cooldown as `unlock`, so the Settings path cannot be used to
 brute-force the password without the rate limit.
-**Protected (33 actions):** end a process; kill a process by port · stop / restart a service;
+**Protected (34 actions):** end a process; kill a process by port · stop / restart a service;
 run a service action as administrator · upgrade one / all packages; uninstall a package ·
-delete a startup profile; restore configuration · edit the hosts file; set / delete an
-environment variable; change PATH; enable or disable a startup program · run a Doctor fix;
-clean up VS Code caches; compact VS Code databases; clear the activity log · delete archived
-chats; delete live chats; change chat retention · delete one / several vault entries; reveal
-a password; export / import the vault · run destructive SQL; import into a database; delete
-a saved database connection · stop a container; terminate a WSL distro; shut down WSL.
+delete a startup profile; restore configuration · edit the hosts file; clean temporary files;
+set / delete an environment variable; change PATH; enable or disable a startup program · run a
+Doctor fix; clean up VS Code caches; compact VS Code databases; clear the activity log · delete
+archived chats; delete live chats; change chat retention · delete one / several vault entries;
+reveal a password; export / import the vault · run destructive SQL; import into a database;
+delete a saved database connection · stop a container; terminate a WSL distro; shut down WSL.
 **Deliberately not gated:** starting services/containers/distros, project stop, profile stop,
 quitting Nexus, installs and reads, read-only exports, and normal file saves. Those are
 reversible or additive, and gating them would train the user to dismiss the prompt.

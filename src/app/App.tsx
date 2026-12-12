@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { AppShell } from '@/shared/layout/AppShell';
+import { WindowChrome } from '@/shared/layout/WindowChrome';
 import { useModuleEnabled } from '@/shared/modules';
 import { useAppSelector } from '@/shared/state/hooks';
 import { AppLockGate } from './AppLockGate';
@@ -34,12 +35,14 @@ export const App = () => {
   const homebrewOn = useModuleEnabled('homebrew');
 
   return (
-    <Bootstrap>
-      {homebrewOn && <HomebrewBackground />}
-      <AppShell footer={<TerminalDrawerGate />}>
-        <MainView />
-      </AppShell>
-      <AppLockGate />
-    </Bootstrap>
+    <WindowChrome>
+      <Bootstrap>
+        {homebrewOn && <HomebrewBackground />}
+        <AppShell footer={<TerminalDrawerGate />}>
+          <MainView />
+        </AppShell>
+        <AppLockGate />
+      </Bootstrap>
+    </WindowChrome>
   );
 };
