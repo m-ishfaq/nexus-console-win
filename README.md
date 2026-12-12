@@ -139,6 +139,20 @@ when you press the button, and destructive ones are confirmed in Rust.
 - **Startup programs** from the current user's `Run` key, toggled reversibly. Machine-wide
   entries are listed read-only.
 
+### Files
+
+A Windows drive and file browser. Pick a drive from the rail or a quick-access place
+(Home, Desktop, Downloads, Documents, Pictures), sort by name, date, type or size, and
+open, reveal, copy the path of, rename or delete items. Delete needs one confirmation for
+the whole selection, moves the items to the Recycle Bin, and is refused in system folders
+such as `C:\Windows`. The filter box searches the current folder; the
+**This folder / Subfolders** button switches it to a recursive search that reports what it
+scanned and stops at a safe limit. A preview pane shows images and text files. The folder
+list re-reads itself when you return to the window, so changes made in Explorer appear
+without a manual refresh. Read-only properties and **Open PowerShell here** sit in the
+toolbar. The same page holds a temp-folder clean-up panel that lists reclaimable folders
+by size and deletes only what you tick.
+
 ### WSL
 
 Lists Linux distros with state and version, starts/terminates them, and opens the in-app
@@ -216,7 +230,7 @@ npm run release
 
 The NSIS installer is written to
 `src-tauri/target/release/bundle/nsis/` — or, on this machine, to
-`D:\nexus-console-data\cargo-target\release\bundle\nsis\Nexus Console_0.1.0_x64-setup.exe`
+`D:\nexus-console-data\cargo-target\release\bundle\nsis\Nexus Console_0.2.0_x64-setup.exe`
 because `.cargo/config.toml` redirects the target directory (see
 [docs/STORAGE.md](docs/STORAGE.md)). The build embeds the frontend; it does not need a
 dev server. The installer is current-user, with a WebView2 bootstrapper when needed.
