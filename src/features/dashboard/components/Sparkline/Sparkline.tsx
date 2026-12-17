@@ -15,10 +15,10 @@ const WIDTH = 100;
 const HEIGHT = 32;
 
 /** A quiet line for one metric's recent history. No axes, no labels: the number
- * above it is the value, this is only the shape of the last minute. */
+ * above it is the value, this is only the shape of the last minute. One ink,
+ * one fill, and a dot on the latest sample — no gradient scales. */
 export const Sparkline = ({ values, min, max, className }: SparklineProps) => {
   const areaId = useId();
-  const lineId = useId();
   const samples = values.length === 1 ? [values[0], values[0]] : values;
 
   if (samples.length < 2) {
@@ -40,6 +40,7 @@ export const Sparkline = ({ values, min, max, className }: SparklineProps) => {
     return { x, y };
   });
   const points = coords.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+  const last = coords[coords.length - 1];
 
   return (
     <svg
@@ -50,12 +51,8 @@ export const Sparkline = ({ values, min, max, className }: SparklineProps) => {
     >
       <defs>
         <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--color-accent-2)" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="var(--color-accent-2)" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={lineId} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="var(--color-accent)" />
-          <stop offset="100%" stopColor="var(--color-accent-2)" />
+          <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {/* Baseline: gives the line a floor to sit on even when it is flat. */}
@@ -64,8 +61,7 @@ export const Sparkline = ({ values, min, max, className }: SparklineProps) => {
         y1={HEIGHT - 1}
         x2={WIDTH}
         y2={HEIGHT - 1}
-        stroke="var(--color-border-strong)"
-        strokeOpacity="0.45"
+        stroke="var(--color-border)"
         strokeWidth="1"
         vectorEffect="non-scaling-stroke"
       />
@@ -73,10 +69,17 @@ export const Sparkline = ({ values, min, max, className }: SparklineProps) => {
       <polyline
         points={points}
         fill="none"
-        stroke={`url(#${lineId})`}
-        strokeWidth="1.75"
+        stroke="var(--color-accent)"
+        strokeWidth="1.5"
         strokeLinejoin="round"
         strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <circle
+        cx={last.x}
+        cy={last.y}
+        r="2"
+        fill="var(--color-accent)"
         vectorEffect="non-scaling-stroke"
       />
     </svg>

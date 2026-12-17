@@ -13,6 +13,7 @@ export {
   appLockUnlock,
   appLockUnlockHello,
   appLockLockNow,
+  APP_LOCK_KEY,
   appLockStatusSchema,
   unlockResultSchema,
   protectedActionSchema,

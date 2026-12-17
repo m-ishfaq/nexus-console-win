@@ -297,6 +297,9 @@ pub enum LockMethod {
 pub struct AppLockStatus {
     pub enabled: bool,
     pub locked: bool,
+    /// The whole app is locked — the UI shows the lock screen until the user
+    /// unlocks. Starts true at launch when a lock is on, and `lock_now` sets it.
+    pub entry_locked: bool,
     pub grace_secs: u64,
     /// `None` while the lock is off.
     pub method: Option<LockMethod>,
@@ -334,6 +337,8 @@ struct LockFile {
 struct Inner {
     file: Option<LockFile>,
     corrupted: bool,
+    /// The app entry gate. Independent of the per-action grace window.
+    entry_locked: bool,
     unlock: Option<Unlock>,
     failures: u32,
     blocked_until: Option<Instant>,
@@ -355,11 +360,13 @@ impl AppLock {
     pub fn new(dir: PathBuf) -> Self {
         let path = dir.join(FILE);
         let (file, corrupted) = read_file(&path);
+        let entry_locked = file.is_some();
         Self {
             path,
             inner: Mutex::new(Inner {
                 file,
                 corrupted,
+                entry_locked,
                 unlock: None,
                 failures: 0,
                 blocked_until: None,
@@ -384,6 +391,8 @@ impl AppLock {
         write_file(&self.path, &file)?;
         inner.file = Some(file);
         inner.corrupted = false;
+        // The current session stays open; the next launch starts locked.
+        inner.entry_locked = false;
         inner.unlock = None;
         inner.failures = 0;
         inner.blocked_until = None;
@@ -478,6 +487,7 @@ impl AppLock {
         write_file(&self.path, &file)?;
         inner.file = Some(file);
         inner.corrupted = false;
+        inner.entry_locked = false;
         inner.unlock = None;
         inner.failures = 0;
         inner.blocked_until = None;
@@ -579,6 +589,7 @@ impl AppLock {
         }
         inner.file = None;
         inner.corrupted = false;
+        inner.entry_locked = false;
         inner.unlock = None;
         inner.failures = 0;
         inner.blocked_until = None;
@@ -665,6 +676,7 @@ impl AppLock {
         let grace = file.grace_secs;
         inner.failures = 0;
         inner.blocked_until = None;
+        inner.entry_locked = false;
         inner.unlock = Some(if grace == 0 {
             Unlock {
                 until: now + SINGLE_USE_WINDOW,
@@ -756,6 +768,7 @@ impl AppLock {
         }
         inner.failures = 0;
         inner.blocked_until = None;
+        inner.entry_locked = false;
         inner.unlock = Some(if latest.grace_secs == 0 {
             Unlock {
                 until: now + SINGLE_USE_WINDOW,
@@ -787,6 +800,9 @@ impl AppLock {
     pub fn lock_now(&self) -> AppLockStatus {
         let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         inner.unlock = None;
+        if inner.file.is_some() {
+            inner.entry_locked = true;
+        }
         status_of(&inner)
     }
 
@@ -797,6 +813,11 @@ impl AppLock {
         let mut inner = self.lock()?;
         if inner.file.is_none() {
             return Ok(());
+        }
+        if inner.entry_locked {
+            return Err(AppError::Locked(
+                "The app is locked. Unlock to continue.".into(),
+            ));
         }
 
         let now = Instant::now();
@@ -846,6 +867,7 @@ fn status_of(inner: &Inner) -> AppLockStatus {
     AppLockStatus {
         enabled,
         locked,
+        entry_locked: enabled && inner.entry_locked,
         grace_secs: inner.file.as_ref().map(|f| f.grace_secs).unwrap_or(0),
         method: inner.file.as_ref().map(|f| f.method),
         corrupted: inner.corrupted,
@@ -1135,6 +1157,41 @@ mod tests {
         assert!(lock.guard(END_PROCESS).is_ok());
         lock.lock_now();
         assert!(matches!(lock.guard(END_PROCESS), Err(AppError::Locked(_))));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_app_starts_locked_and_unlock_opens_the_entry_gate() {
+        let dir = temp_path();
+        let lock = AppLock::new(dir.clone());
+        lock.enable("correct horse").unwrap();
+        // Enabling keeps the current session open (still needs an unlock per action).
+        assert!(!lock.status().entry_locked);
+        assert!(matches!(lock.guard(END_PROCESS), Err(AppError::Locked(_))));
+
+        // A fresh launch with the lock file present starts locked.
+        let relaunched = AppLock::new(dir.clone());
+        assert!(relaunched.status().entry_locked);
+        assert!(matches!(
+            relaunched.guard(END_PROCESS),
+            Err(AppError::Locked(_))
+        ));
+
+        // Even a grace window cannot open the entry gate — only unlocking can.
+        relaunched.set_grace(300).unwrap();
+        relaunched.unlock("correct horse").unwrap();
+        assert!(!relaunched.status().entry_locked);
+
+        // Locking again closes the app entry gate immediately.
+        relaunched.lock_now();
+        assert!(relaunched.status().entry_locked);
+        assert!(matches!(
+            relaunched.guard(END_PROCESS),
+            Err(AppError::Locked(_))
+        ));
+
+        relaunched.disable(Some("correct horse")).unwrap();
+        assert!(!relaunched.status().entry_locked);
         let _ = fs::remove_dir_all(dir);
     }
 

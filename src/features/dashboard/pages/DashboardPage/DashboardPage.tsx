@@ -3,19 +3,18 @@ import { toast } from 'sonner';
 import {
   Activity,
   ArrowUpRight,
-  Boxes,
-  Cpu,
   Database,
   FileText,
   FolderKanban,
-  HardDrive,
   KeyRound,
   Network,
   Package,
   Play,
   Power,
   RefreshCw,
+  Search,
   Terminal,
+  TriangleAlert,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setActiveTab } from '@/shared/state/uiSlice';
@@ -31,6 +30,7 @@ import { RuntimesPanel } from '@/features/runtime';
 import { useActivity } from '@/features/activity/api/useActivity';
 import { usePortConflicts } from '@/features/ports/api/usePortConflicts';
 import { usePorts } from '@/features/ports/api/usePorts';
+import { describeAddress, describePort } from '@/features/ports/lib/knownPorts';
 import { ActionTile } from '../../components/ActionTile';
 import { MetricCard } from '../../components/MetricCard';
 import { useSeries } from '../../api/useSeries';
@@ -73,6 +73,20 @@ export const DashboardPage = () => {
   const isDashboard = useAppSelector((s) => s.ui.activeTab === 'dashboard');
   const { data: portData, isPending: portsPending } = usePorts(true, isDashboard);
   const listeningPorts = [...(portData ?? [])].sort((a, b) => a.port - b.port);
+  const [portQuery, setPortQuery] = useState('');
+  const portTerm = portQuery.trim().toLowerCase();
+  const filteredPorts = portTerm
+    ? listeningPorts.filter(
+        (p) =>
+          p.command.toLowerCase().includes(portTerm) ||
+          String(p.port).includes(portTerm) ||
+          String(p.pid).includes(portTerm) ||
+          p.user.toLowerCase().includes(portTerm) ||
+          (p.address ?? '').toLowerCase().includes(portTerm) ||
+          (describePort(p.port) ?? '').toLowerCase().includes(portTerm),
+      )
+    : listeningPorts;
+  const portProcessCount = new Set(listeningPorts.map((p) => p.pid)).size;
   const metricOrder = useAppSelector((s) => s.settings.metricOrder);
   const redisAction = useRedisServiceAction();
 
@@ -152,7 +166,6 @@ export const DashboardPage = () => {
       series: number[];
       seriesMin?: number;
       seriesMax?: number;
-      icon: React.ReactNode;
     }
   > | null = data
     ? {
@@ -164,7 +177,6 @@ export const DashboardPage = () => {
           series: cpuSeries,
           seriesMin: 0,
           seriesMax: 100,
-          icon: <Cpu className="h-4 w-4" />,
         },
         memory: {
           label: 'Memory',
@@ -177,7 +189,6 @@ export const DashboardPage = () => {
           series: memorySeries,
           seriesMin: 0,
           seriesMax: 100,
-          icon: <Boxes className="h-4 w-4" />,
         },
         disk: {
           label: 'Disk',
@@ -190,21 +201,18 @@ export const DashboardPage = () => {
           series: diskSeries,
           seriesMin: 0,
           seriesMax: 100,
-          icon: <HardDrive className="h-4 w-4" />,
         },
         processes: {
           label: 'Processes',
           value: data.processCount != null ? String(data.processCount) : '—',
           hint: 'running on this machine',
           series: processSeries,
-          icon: <Activity className="h-4 w-4" />,
         },
         ports: {
           label: 'Listening ports',
           value: data.listenerCount != null ? String(data.listenerCount) : '—',
           hint: 'TCP listeners',
           series: portSeries,
-          icon: <Network className="h-4 w-4" />,
         },
         services: {
           label: 'Services',
@@ -213,20 +221,17 @@ export const DashboardPage = () => {
           series: serviceSeries,
           seriesMin: 0,
           seriesMax: Math.max(1, services.length),
-          icon: <Package className="h-4 w-4" />,
         },
       }
     : null;
 
-  const runningRatio = services.length > 0 ? (running / services.length) * 100 : 0;
-
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border/80 bg-paper/40 px-6 py-4 backdrop-blur-xl">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-paper/60 px-6 py-3 backdrop-blur-xl">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-fg">Dashboard</h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-paper px-2 py-0.5 text-[10.5px] font-medium text-fg-muted">
+            <h1 className="text-[15px] font-semibold tracking-tight text-fg">Dashboard</h1>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-fg-subtle">
               <span
                 aria-hidden
                 className={cn(
@@ -238,28 +243,23 @@ export const DashboardPage = () => {
               {isError ? 'Offline' : 'Live'}
             </span>
           </div>
-          <p className="mt-0.5 text-[13px] text-fg-muted">
-            Live view of {platformLabel(data?.platform)} — services, processes and resources.
+          <p className="mt-0.5 text-xs text-fg-muted">
+            Services, processes and resources on {platformLabel(data?.platform)}.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-          >
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}>
             <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
             Refresh
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => dispatch(setActiveTab('ports'))}>
+          <Button variant="ghost" size="sm" onClick={() => dispatch(setActiveTab('ports'))}>
             <Network className="h-3.5 w-3.5" /> Ports
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => dispatch(setActiveTab('doctor'))}>
+          <Button variant="ghost" size="sm" onClick={() => dispatch(setActiveTab('doctor'))}>
             <Activity className="h-3.5 w-3.5" /> Doctor
           </Button>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             onClick={() =>
               dispatch(
@@ -280,24 +280,18 @@ export const DashboardPage = () => {
                 {error instanceof Error ? error.message : 'Could not read system metrics'}
               </div>
             )}
-            <div className="mb-2 flex items-baseline justify-between px-1">
-              <h2 className="text-[11px] font-medium tracking-wider text-fg-subtle uppercase">
-                System vitals
-              </h2>
-              <span className="text-[11px] text-fg-subtle">Drag a card to reorder</span>
+            <div className="mb-2 flex items-baseline justify-between px-0.5">
+              <h2 className="text-[12px] font-semibold text-fg">System vitals</h2>
+              <span className="text-[11px] text-fg-subtle">Drag to reorder</span>
             </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border/70 md:grid-cols-3 2xl:grid-cols-6">
               {isError && !metricSpecs ? (
-                <p className="col-span-full rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-fg-subtle">
+                <p className="col-span-full bg-paper px-4 py-6 text-center text-sm text-fg-subtle">
                   System metrics are unavailable right now — try Refresh.
                 </p>
               ) : isPending || !metricSpecs ? (
                 SKELETON_CARDS.map((i) => (
-                  <div
-                    key={i}
-                    className="h-[124px] animate-pulse rounded-xl border border-border bg-paper"
-                    aria-hidden
-                  />
+                  <div key={i} className="h-[112px] animate-pulse bg-paper" aria-hidden />
                 ))
               ) : (
                 metricOrder.map((id) => (
@@ -308,13 +302,11 @@ export const DashboardPage = () => {
           </section>
 
           <section>
-            <div className="mb-2 flex items-baseline justify-between px-1">
-              <h2 className="text-[11px] font-medium tracking-wider text-fg-subtle uppercase">
-                Quick actions
-              </h2>
-              <span className="text-[11px] text-fg-subtle">Everyday shortcuts</span>
+            <div className="mb-2 flex items-baseline justify-between px-0.5">
+              <h2 className="text-[12px] font-semibold text-fg">Shortcuts</h2>
+              <span className="text-[11px] text-fg-subtle">Everyday actions</span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 2xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border/70 md:grid-cols-3 2xl:grid-cols-6">
               <ActionTile
                 icon={<Package className="h-4 w-4" />}
                 title="Services"
@@ -356,24 +348,42 @@ export const DashboardPage = () => {
 
           <div className="grid grid-cols-1 gap-4 xl:min-h-0 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="flex min-h-0 flex-col gap-4">
-              <section className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-paper shadow-card">
-                <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-                  <h2 className="flex items-baseline gap-2 text-sm font-semibold text-fg">
-                    Services
-                    <span className="text-[11px] font-normal text-fg-subtle tabular-nums">
-                      {running} of {services.length} running
-                    </span>
-                  </h2>
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-list sm:block"
-                      role="presentation"
+              <section className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-paper">
+                <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      aria-hidden
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-list text-fg-muted"
                     >
-                      <div
-                        className="h-full rounded-full bg-linear-to-r from-accent to-accent-2 transition-[width] duration-500"
-                        style={{ width: `${runningRatio}%` }}
-                      />
+                      <Package className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-[13px] leading-tight font-semibold text-fg">Services</h2>
+                      <p className="mt-0.5 text-[11px] text-fg-subtle tabular-nums">
+                        <span className="font-medium text-running">{running} running</span> ·{' '}
+                        {services.length - running} stopped
+                      </p>
                     </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {services.length > 0 && (
+                      <div className="hidden items-center gap-[3px] sm:flex" aria-hidden>
+                        {services.slice(0, 12).map((service) => (
+                          <span
+                            key={service.name}
+                            className={cn(
+                              'h-3 w-1 rounded-full',
+                              service.status === 'started' ? 'bg-running' : 'bg-border-strong',
+                            )}
+                          />
+                        ))}
+                        {services.length > 12 && (
+                          <span className="ml-0.5 text-[10px] text-fg-subtle tabular-nums">
+                            +{services.length - 12}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {redis && (
                       <button
                         type="button"
@@ -409,74 +419,97 @@ export const DashboardPage = () => {
                     No services discovered yet. Open Services to see what this machine offers.
                   </p>
                 ) : (
-                  <div className="p-3">
-                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-                      {sortedServices.slice(0, MAX_LISTED_SERVICES).map((service) => {
-                        const conflict =
-                          service.port != null ? conflictsByPort.get(service.port) : undefined;
-                        const isRunning = service.status === 'started';
-                        return (
-                          <li
-                            key={service.name}
+                  <ul className="grid grid-cols-1 gap-px bg-border/50 sm:grid-cols-2 2xl:grid-cols-3">
+                    {sortedServices.slice(0, MAX_LISTED_SERVICES).map((service) => {
+                      const conflict =
+                        service.port != null ? conflictsByPort.get(service.port) : undefined;
+                      const isRunning = service.status === 'started';
+                      return (
+                        <li
+                          key={service.name}
+                          className={cn(
+                            'flex items-start gap-2.5 px-4 py-2.5 transition-colors',
+                            isRunning ? 'bg-running-soft/30' : 'bg-paper hover:bg-list/40',
+                          )}
+                        >
+                          <span
+                            aria-hidden
                             className={cn(
-                              'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors',
-                              isRunning
-                                ? 'border-running/25 bg-running-soft/50'
-                                : 'border-border/70 bg-list/30 hover:bg-list/50',
+                              'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full',
+                              isRunning ? 'bg-running-dot' : 'bg-fg-subtle/30',
                             )}
-                          >
-                            <span
-                              aria-hidden
-                              className={cn(
-                                'mt-1.5 h-2 w-2 shrink-0 rounded-full',
-                                isRunning ? 'bg-running-dot' : 'bg-fg-subtle/30',
-                              )}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13px] font-medium text-fg">
-                                {service.name}
-                              </div>
-                              <div className="mt-0.5 truncate text-[11px] text-fg-subtle tabular-nums">
-                                {service.port != null
-                                  ? `port ${service.port}`
-                                  : service.pid != null
-                                    ? `pid ${service.pid}`
-                                    : 'not running'}
-                              </div>
-                              {conflict && (
-                                <div
-                                  className="mt-0.5 truncate text-[11px] text-danger"
-                                  title={`Held by ${conflict.name} (pid ${conflict.pid})`}
-                                >
-                                  ⚠ {conflict.name} holds it
-                                </div>
-                              )}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[12.5px] font-medium text-fg">
+                              {service.name}
                             </div>
-                            <StatusChip status={mapStatus(service)} />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
+                            <div className="mt-0.5 truncate font-mono text-[10.5px] text-fg-subtle tabular-nums">
+                              {service.port != null
+                                ? `port ${service.port}`
+                                : service.pid != null
+                                  ? `pid ${service.pid}`
+                                  : 'not running'}
+                            </div>
+                            {conflict && (
+                              <div
+                                className="mt-0.5 flex items-center gap-1 text-[11px] text-danger"
+                                title={`Held by ${conflict.name} (pid ${conflict.pid})`}
+                              >
+                                <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden />
+                                <span className="truncate">{conflict.name} holds it</span>
+                              </div>
+                            )}
+                          </div>
+                          <StatusChip status={mapStatus(service)} />
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </section>
 
-              <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-paper shadow-card">
-                <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-                  <h2 className="flex items-baseline gap-2 text-sm font-semibold text-fg">
-                    Listening ports
-                    <span className="text-[11px] font-normal text-fg-subtle tabular-nums">
-                      {listeningPorts.length} TCP
+              <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-paper">
+                <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      aria-hidden
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-list text-fg-muted"
+                    >
+                      <Network className="h-3.5 w-3.5" />
                     </span>
-                  </h2>
-                  <button
-                    type="button"
-                    className="flex items-center gap-1 text-xs font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-                    onClick={() => dispatch(setActiveTab('ports'))}
-                  >
-                    Open Ports
-                    <ArrowUpRight className="h-3 w-3" aria-hidden />
-                  </button>
+                    <div className="min-w-0">
+                      <h2 className="text-[13px] leading-tight font-semibold text-fg">
+                        Listening ports
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-fg-subtle tabular-nums">
+                        {listeningPorts.length} listening · {portProcessCount} processes
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="relative hidden sm:block">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-2 h-3 w-3 -translate-y-1/2 text-fg-subtle"
+                        aria-hidden
+                      />
+                      <input
+                        type="text"
+                        value={portQuery}
+                        onChange={(event) => setPortQuery(event.target.value)}
+                        placeholder="Filter ports…"
+                        aria-label="Filter listening ports"
+                        className="h-7 w-32 rounded-md border border-border bg-paper pr-2 pl-7 text-[11.5px] text-fg outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-accent lg:w-40"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="flex items-center gap-1 text-xs font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                      onClick={() => dispatch(setActiveTab('ports'))}
+                    >
+                      Open Ports
+                      <ArrowUpRight className="h-3 w-3" aria-hidden />
+                    </button>
+                  </div>
                 </header>
                 {portsPending ? (
                   <p className="px-4 py-6 text-sm text-fg-muted">Reading listening sockets…</p>
@@ -485,34 +518,93 @@ export const DashboardPage = () => {
                     Nothing is listening right now. Apps that open a port will show up here.
                   </p>
                 ) : (
-                  <ul className="min-h-0 flex-1 divide-y divide-border/50 overflow-auto">
-                    {listeningPorts.map((entry) => (
-                      <li
-                        key={`${entry.proto}-${entry.port}-${entry.pid}`}
-                        className="flex items-center gap-3 px-4 py-[7px] transition-colors hover:bg-list/40"
-                      >
-                        <span className="w-11 shrink-0 text-[12px] font-medium text-fg tabular-nums">
-                          {entry.port}
-                        </span>
-                        <span className="w-8 shrink-0 text-[10px] font-medium tracking-wide text-fg-subtle uppercase">
-                          {entry.proto}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-[12px] text-fg-muted">
-                          {entry.command}
-                        </span>
-                        <span className="shrink-0 text-[11px] text-fg-subtle tabular-nums">
-                          pid {entry.pid}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <div className="grid grid-cols-[4.5rem_3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 bg-list/30 px-4 py-1.5 text-[10.5px] font-medium text-fg-subtle">
+                      <span>Port</span>
+                      <span>Proto</span>
+                      <span>Process</span>
+                      <span className="text-right">PID</span>
+                    </div>
+                    {filteredPorts.length === 0 ? (
+                      <div className="flex items-center justify-between gap-3 px-4 py-4 text-sm text-fg-subtle">
+                        <span className="truncate">No ports match “{portQuery.trim()}”.</span>
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                          onClick={() => setPortQuery('')}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    ) : (
+                      <ul className="min-h-0 flex-1 divide-y divide-border/40 overflow-auto">
+                        {filteredPorts.map((entry) => {
+                          const isTcp = entry.proto.toLowerCase() === 'tcp';
+                          const serviceHint = describePort(entry.port);
+                          const addressHint = describeAddress(entry.address);
+                          return (
+                            <li
+                              key={`${entry.proto}-${entry.port}-${entry.pid}`}
+                              className="grid grid-cols-[4.5rem_3.25rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-1.5 transition-colors even:bg-list/15 hover:bg-list/40"
+                            >
+                              <span className="w-fit rounded-sm border border-border/70 bg-list/60 px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-fg tabular-nums">
+                                {entry.port}
+                              </span>
+                              <span
+                                className={cn(
+                                  'w-fit rounded-sm border px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase',
+                                  isTcp
+                                    ? 'border-accent/20 bg-accent-soft text-accent'
+                                    : 'border-accent-2/25 bg-accent-2-soft text-accent-2',
+                                )}
+                              >
+                                {entry.proto}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-[12px] text-fg-muted">
+                                  {entry.command}
+                                </div>
+                                {(serviceHint || addressHint) && (
+                                  <div className="truncate text-[10.5px] text-fg-subtle">
+                                    {serviceHint && (
+                                      <span className="font-medium">{serviceHint}</span>
+                                    )}
+                                    {serviceHint && addressHint && ' · '}
+                                    {addressHint && (
+                                      <span className="font-mono">{addressHint}</span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              <span className="text-right font-mono text-[11px] text-fg-subtle tabular-nums">
+                                {entry.pid}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </>
                 )}
               </section>
             </div>
 
-            <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-paper shadow-card">
-              <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-                <h2 className="text-sm font-semibold text-fg">Recent activity</h2>
+            <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-paper">
+              <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-list text-fg-muted"
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-[13px] leading-tight font-semibold text-fg">
+                      Recent activity
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-fg-subtle">Latest events, newest first</p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   className="flex items-center gap-1 text-xs font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
@@ -529,19 +621,19 @@ export const DashboardPage = () => {
                   Nothing logged yet. Starting a project or service records it here.
                 </p>
               ) : (
-                <ul className="min-h-0 flex-1 divide-y divide-border/60 overflow-auto">
+                <ul className="relative min-h-0 flex-1 overflow-auto px-4 py-3 before:pointer-events-none before:absolute before:top-4 before:bottom-4 before:left-[22.5px] before:w-px before:bg-border/70">
                   {events.map((event) => (
-                    <li key={event.id} className="flex items-start gap-2.5 px-4 py-2.5">
+                    <li key={event.id} className="relative flex items-start gap-3 pb-3 last:pb-0">
                       <span
                         aria-hidden
                         className={cn(
-                          'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full',
+                          'relative z-10 mt-1 h-2 w-2 shrink-0 rounded-full ring-2 ring-paper',
                           ACTIVITY_TONE[event.category] ?? 'bg-fg-subtle',
                         )}
                       />
-                      <div className="min-w-0 flex-1">
+                      <div className="-ml-2 min-w-0 flex-1 rounded-md px-2 py-1 transition-colors hover:bg-list/40">
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-[12.5px] font-medium text-fg">
+                          <span className="truncate text-[12px] font-medium text-fg">
                             {event.title}
                           </span>
                           <time className="shrink-0 text-[10.5px] text-fg-subtle tabular-nums">

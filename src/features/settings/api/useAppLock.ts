@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  APP_LOCK_KEY,
   appLockChange,
   appLockDisable,
   appLockEnable,
@@ -13,7 +14,7 @@ import {
   type AppLockStatus,
 } from '@/shared/tauri';
 
-export const appLockKey = ['app-lock'] as const;
+export const appLockKey = APP_LOCK_KEY;
 export const helloAvailabilityKey = ['app-lock', 'hello-availability'] as const;
 
 /** Current lock state + the exact protected-action list from Rust. */

@@ -1,8 +1,15 @@
-import { Power } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Lock, Power } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { toast } from 'sonner';
 import logo from '@/assets/logo.png';
-import { quitApp } from '@/shared/tauri';
+import {
+  APP_LOCK_KEY,
+  appLockLockNow,
+  appLockStatus,
+  quitApp,
+  type AppLockStatus,
+} from '@/shared/tauri';
 import { useAppDispatch, useAppSelector } from '@/shared/state/hooks';
 import { setActiveTab } from '@/shared/state/uiSlice';
 import { useModuleEnabled, useVisibleNav } from '@/shared/modules';
@@ -19,6 +26,22 @@ export const Sidebar = () => {
   const navItems = useVisibleNav();
   const sections = groupNav(navItems);
   const homebrewOn = useModuleEnabled('homebrew');
+  const qc = useQueryClient();
+  // Shares the query key with the entry gate and Settings, so locking here
+  // switches the app to the lock screen right away.
+  const lockStatus = useQuery({
+    queryKey: APP_LOCK_KEY,
+    queryFn: appLockStatus,
+    staleTime: 5_000,
+    retry: false,
+  });
+  const lockApp = useMutation({
+    mutationFn: () => appLockLockNow(),
+    onSuccess: (status: AppLockStatus) => qc.setQueryData(APP_LOCK_KEY, status),
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : 'Could not lock Nexus Console'),
+  });
+  const lockEnabled = lockStatus.data?.enabled ?? false;
 
   const quit = () => {
     // Cancelling the native confirmation resolves false — that is not an error.
@@ -113,7 +136,20 @@ export const Sidebar = () => {
       {/* The window's X hides Nexus in the tray; this is the one control that
           really exits. Pinned outside the scroll area so it is always reachable —
           Windows hides new tray icons in the overflow by default. */}
-      <div className="mt-3 shrink-0 border-t border-border/70 pt-3">
+      <div className="mt-3 shrink-0 space-y-0.5 border-t border-border/70 pt-3">
+        {lockEnabled && (
+          <button
+            type="button"
+            onClick={() => lockApp.mutate()}
+            disabled={lockApp.isPending}
+            title="Lock Nexus Console"
+            aria-label="Lock Nexus Console"
+            className="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-fg-muted transition-colors hover:bg-accent-soft hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          >
+            <Lock className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="flex-1 text-left">Lock app</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={quit}

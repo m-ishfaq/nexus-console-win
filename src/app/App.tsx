@@ -1,9 +1,13 @@
 import { lazy, Suspense } from 'react';
+import { useAppLock } from '@/features/settings/api/useAppLock';
 import { AppShell } from '@/shared/layout/AppShell';
 import { WindowChrome } from '@/shared/layout/WindowChrome';
 import { useModuleEnabled } from '@/shared/modules';
 import { useAppSelector } from '@/shared/state/hooks';
+import { Button } from '@/shared/ui/Button';
+import { Spinner } from '@/shared/ui/Spinner';
 import { AppLockGate } from './AppLockGate';
+import { AppLockScreen } from './AppLockScreen';
 import { Bootstrap } from './Bootstrap';
 import { HomebrewBackground } from './HomebrewBackground';
 import { MainView } from './MainView';
@@ -28,6 +32,45 @@ const TerminalDrawerGate = () => {
   );
 };
 
+/** Entry gate: while the app lock is on and locked, the shell and every page
+ * stay unmounted behind the full-screen lock prompt. */
+const AppEntry = () => {
+  const lock = useAppLock();
+
+  // Wait for the lock state before rendering the app — otherwise a locked
+  // launch would flash the whole UI before the lock screen replaced it.
+  if (lock.isPending) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
+  if (lock.isError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+        <p className="text-sm text-fg">Could not read the app lock state.</p>
+        <p className="text-xs text-fg-muted">{lock.error.message}</p>
+        <Button size="sm" variant="secondary" onClick={() => void lock.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  if (lock.data.entryLocked) return <AppLockScreen status={lock.data} />;
+
+  return (
+    <>
+      <AppShell footer={<TerminalDrawerGate />}>
+        <MainView />
+      </AppShell>
+      <AppLockGate />
+    </>
+  );
+};
+
 export const App = () => {
   useKeyboardShortcuts();
   // Gated by MOUNT, not by a flag inside the hooks: unmounting is what actually
@@ -38,10 +81,7 @@ export const App = () => {
     <WindowChrome>
       <Bootstrap>
         {homebrewOn && <HomebrewBackground />}
-        <AppShell footer={<TerminalDrawerGate />}>
-          <MainView />
-        </AppShell>
-        <AppLockGate />
+        <AppEntry />
       </Bootstrap>
     </WindowChrome>
   );

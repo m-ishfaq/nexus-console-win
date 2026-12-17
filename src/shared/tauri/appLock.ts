@@ -29,9 +29,14 @@ export const helloAvailabilitySchema = z.enum([
 export type HelloAvailability = z.infer<typeof helloAvailabilitySchema>;
 
 /** Mirrors Rust `AppLockStatus` (serde camelCase). */
+/** React Query key shared by the entry gate, the sidebar lock button and
+ * Settings so all three read and update the same lock status. */
+export const APP_LOCK_KEY = ['app-lock'] as const;
+
 export const appLockStatusSchema = z.object({
   enabled: z.boolean(),
   locked: z.boolean(),
+  entryLocked: z.boolean(),
   graceSecs: z.number(),
   /** Null while the lock is off. */
   method: lockMethodSchema.nullable(),

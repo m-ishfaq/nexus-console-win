@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 
 interface ActionTileProps {
@@ -12,9 +12,9 @@ interface ActionTileProps {
   onClick: () => void;
 }
 
-/** A quick action as a row: icon, label, chevron. Rows stack in a narrow rail
- * beside the services list, so the page keeps two clear columns at desktop
- * widths instead of one full-width band of tiles. */
+/** A quick action as a flat row inside the shortcuts strip: icon, label and
+ * hint, with a quiet arrow on hover. No card border or lift — the strip's
+ * hairline grid already does the grouping. */
 export const ActionTile = ({
   icon,
   title,
@@ -28,31 +28,31 @@ export const ActionTile = ({
     onClick={onClick}
     disabled={disabled}
     className={cn(
-      'group flex w-full items-center gap-3 rounded-xl border bg-paper px-3 py-2.5 text-left shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-border-strong hover:shadow-raised focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
-      tone === 'danger' && 'border-danger/35 hover:border-danger/70',
-      tone === 'accent' && 'border-accent/35 hover:border-accent/70',
+      'group flex w-full items-center gap-2.5 bg-paper px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-list/50 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50',
+      tone === 'danger' && 'text-danger',
+      tone === 'accent' && 'text-accent',
     )}
   >
     <span
       aria-hidden
       className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 transition-colors',
+        'flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-list/70 transition-colors',
         tone === 'danger'
-          ? 'bg-danger-soft text-danger ring-danger/20 group-hover:bg-danger group-hover:text-white'
+          ? 'text-danger'
           : tone === 'accent'
-            ? 'bg-accent-soft text-accent ring-accent/20 group-hover:bg-accent group-hover:text-accent-fg'
-            : 'bg-list text-fg-muted ring-border group-hover:bg-accent group-hover:text-accent-fg',
+            ? 'text-accent'
+            : 'text-fg-muted group-hover:text-fg',
       )}
     >
       {icon}
     </span>
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-[13px] font-medium text-fg">{title}</span>
+      <span className="block truncate text-[12.5px] font-medium text-fg">{title}</span>
       {hint && <span className="mt-0.5 block truncate text-[11px] text-fg-subtle">{hint}</span>}
     </span>
-    <ChevronRight
+    <ArrowUpRight
       aria-hidden
-      className="h-3.5 w-3.5 shrink-0 text-fg-subtle transition-transform duration-200 group-hover:translate-x-0.5"
+      className="h-3.5 w-3.5 shrink-0 text-fg-subtle opacity-0 transition-opacity duration-150 group-hover:opacity-100"
     />
   </button>
 );

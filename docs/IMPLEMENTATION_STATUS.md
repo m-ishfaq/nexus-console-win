@@ -270,6 +270,45 @@ live verified**: the unit tests never call the OS prompt (that would block a hea
 the PIN/fingerprint/face dialog, availability messaging and method switching still need a
 manual GUI pass on a machine with Hello configured. These need a manual GUI pass.
 
+## 2026-12-17 - app lock entry gate + sidebar lock button
+
+**Status:** Implemented, unit-tested; **not visually inspected in a running window and not
+exercised end-to-end live**, so not yet "Verified on Windows".
+
+What changed: the app lock now also gates **entering the app**. `AppLockStatus.entryLocked`
+starts `true` at launch when a lock file exists, `app_lock_lock` ("Lock now") sets it `true`,
+and a successful `app_lock_unlock` / `app_lock_unlock_hello` clears it. `guard` refuses every
+guarded command while the entry gate is closed. The frontend `AppEntry` gate in `App.tsx`
+renders a full-screen `AppLockScreen` (password or Windows Hello) instead of the shell and
+pages, so nothing behind the lock mounts. When the lock is enabled, the sidebar shows a
+"Lock app" button that locks the app at once. `useAppLock` / sidebar / entry gate share the
+`APP_LOCK_KEY` query key. Settings copy updated to match. New Rust unit test
+`the_app_starts_locked_and_unlock_opens_the_entry_gate`.
+
+Verification: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test app_lock`
+(15 passed; a full-suite run earlier in this change passed 316 tests and failed only the new
+one, which was fixed), `pnpm typecheck`, `pnpm lint`, `pnpm test` (47 passed). Not verified: the
+lock screen and sidebar button in a real window, Windows Hello prompt on the lock screen.
+
+## 2026-12-17 - dashboard visual cleanup (fewer generic patterns)
+
+**Status:** Implemented; `pnpm typecheck`, `pnpm lint`, `pnpm test` pass. **Not visually
+inspected in a running window.**
+
+Dashboard now follows PRODUCT.md's anti-references: removed the uppercase section labels,
+"Live" pill, per-metric icon chips, gradient progress bars and cyan/iris gradient sparklines.
+System vitals sit in one hairline-divided strip with single-colour sparklines and a latest-point
+dot; shortcuts use one flat striped grid; Services, Listening ports, Recent activity and
+Runtimes use flat bordered panels with sentence-case headings, hairline rows, monospaced data
+columns and solid status bars. Listening ports gained a Port / Proto / Process / PID header
+row; service conflict warnings use an inline icon instead of a text symbol. Drag-to-reorder,
+all queries and actions are unchanged. The four lower sections were then given distinct
+layouts: Services has an icon header and per-service status ticks; Listening ports is a
+ledger with port badges and a tinted header; Recent activity is a vertical timeline with
+ringed dots; Runtimes shows monospace version chips with a found-percent bar. Listening
+ports also gained a filter field, process count, coloured TCP/UDP badges, well-known
+service names and bind-address hints per row.
+
 ## Next recommended tasks
 
 1. Install the NSIS package on clean Windows 10 and 11 machines (install, upgrade,

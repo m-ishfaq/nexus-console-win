@@ -141,7 +141,7 @@ export const AppLockSection = () => {
     <SettingsSection
       icon={enabled ? ShieldCheck : ShieldAlert}
       title="App lock"
-      description="Ask for a password or use Windows Hello before destructive actions. Rust enforces the check, so a page cannot skip it."
+      description="Ask for a password or use Windows Hello to enter the app and before destructive actions. Rust enforces the check, so a page cannot skip it."
     >
       {status.isPending ? (
         <div className="flex items-center gap-2 py-3 text-xs text-fg-muted">
@@ -242,7 +242,7 @@ export const AppLockSection = () => {
               {method === 'password' && (
                 <SettingsRow
                   label="Password"
-                  description="Change the password, or lock the app immediately."
+                  description="Change the password, or lock the app now so it asks for the password before you can enter again."
                   control={
                     <div className="flex gap-2">
                       <Button
@@ -274,7 +274,7 @@ export const AppLockSection = () => {
               {method === 'hello' && (
                 <SettingsRow
                   label="Windows Hello"
-                  description="Lock the app immediately; the next action asks the OS to verify you."
+                  description="Lock the app now; entering the app asks the OS to verify you."
                   control={
                     <Button
                       size="sm"

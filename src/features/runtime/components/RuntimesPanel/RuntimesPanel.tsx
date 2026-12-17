@@ -5,8 +5,8 @@ import { useRuntimes } from '../../api/useRuntimes';
 
 /** Installed developer runtimes, detected on PATH. Missing tools stay visible
  * and dimmed so the list reads as "what this machine has", not "what exists".
- * Each runtime is a chip rather than a table row: it carries its own state, so
- * the panel reads at a glance instead of asking the eye to track a column. */
+ * Each cell pairs the name with a monospace version chip, so the toolchain
+ * reads like an inventory rather than a status table. */
 export const RuntimesPanel = () => {
   const { data, isPending, isError, error } = useRuntimes();
   const runtimes = data ?? [];
@@ -14,31 +14,38 @@ export const RuntimesPanel = () => {
   const ratio = runtimes.length > 0 ? (installed.length / runtimes.length) * 100 : 0;
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-paper shadow-card">
-      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
-          <Terminal className="h-4 w-4 text-fg-subtle" />
-          Runtimes
-          {!isPending && !isError && (
-            <span className="font-normal text-fg-subtle tabular-nums">
-              {installed.length} of {runtimes.length} found
-            </span>
-          )}
-        </h2>
-        <div className="flex items-center gap-3">
-          {!isPending && !isError && (
+    <section className="overflow-hidden rounded-lg border border-border bg-paper">
+      <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-list text-fg-muted"
+          >
+            <Terminal className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-[13px] leading-tight font-semibold text-fg">Runtimes</h2>
+            <p className="mt-0.5 text-[11px] text-fg-subtle tabular-nums">
+              {isPending || isError
+                ? 'Detected on PATH'
+                : `${installed.length} of ${runtimes.length} found on PATH`}
+            </p>
+          </div>
+        </div>
+        {!isPending && !isError && runtimes.length > 0 && (
+          <div className="flex items-center gap-2">
             <div
-              className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-list sm:block"
-              role="presentation"
+              className="hidden h-1 w-24 overflow-hidden rounded-full bg-list sm:block"
+              aria-hidden
             >
               <div
-                className="h-full rounded-full bg-linear-to-r from-accent to-accent-2 transition-[width] duration-500"
+                className="h-full rounded-full bg-running transition-[width] duration-500"
                 style={{ width: `${ratio}%` }}
               />
             </div>
-          )}
-          <span className="text-[11px] text-fg-subtle">detected on PATH</span>
-        </div>
+            <span className="text-[11px] text-fg-subtle tabular-nums">{Math.round(ratio)}%</span>
+          </div>
+        )}
       </header>
 
       {isPending ? (
@@ -50,40 +57,42 @@ export const RuntimesPanel = () => {
           {error instanceof Error ? error.message : 'Could not detect runtimes'}
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-7">
+        <ul className="grid grid-cols-2 gap-px bg-border/50 sm:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-7">
           {runtimes.map((runtime) => {
             const found = runtime.path != null;
             return (
               <li
                 key={runtime.id}
                 title={runtime.path ?? 'not found on PATH'}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors',
-                  found
-                    ? 'border-border/70 bg-list/25 hover:border-border-strong hover:bg-list/50'
-                    : 'border-dashed border-border/70 bg-transparent',
-                )}
+                className="flex items-center justify-between gap-2 bg-paper px-3.5 py-2.5 transition-colors hover:bg-list/40"
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'h-1.5 w-1.5 shrink-0 rounded-full',
-                    found ? 'bg-running-dot' : 'bg-fg-subtle/30',
-                  )}
-                />
-                <div className="min-w-0 flex-1">
-                  <div
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'h-1.5 w-1.5 shrink-0 rounded-full',
+                      found ? 'bg-running-dot' : 'bg-fg-subtle/30',
+                    )}
+                  />
+                  <span
                     className={cn(
                       'truncate text-[12px] font-medium',
                       found ? 'text-fg' : 'text-fg-subtle',
                     )}
                   >
                     {runtime.label}
-                  </div>
-                  <div className="truncate font-mono text-[10.5px] text-fg-subtle tabular-nums">
-                    {runtime.version ?? (found ? 'unknown' : 'not installed')}
-                  </div>
+                  </span>
                 </div>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-sm border px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums',
+                    found
+                      ? 'border-border/70 bg-list/50 text-fg-muted'
+                      : 'border-dashed border-border text-fg-subtle',
+                  )}
+                >
+                  {runtime.version ?? (found ? 'unknown' : 'not installed')}
+                </span>
               </li>
             );
           })}
