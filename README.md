@@ -230,7 +230,7 @@ npm run release
 
 The NSIS installer is written to
 `src-tauri/target/release/bundle/nsis/` — or, on this machine, to
-`D:\nexus-console-data\cargo-target\release\bundle\nsis\Nexus Console_0.2.0_x64-setup.exe`
+`D:\nexus-console-data\cargo-target\release\bundle\nsis\Nexus Console_1.0.0_x64-setup.exe`
 because `.cargo/config.toml` redirects the target directory (see
 [docs/STORAGE.md](docs/STORAGE.md)). The build embeds the frontend; it does not need a
 dev server. The installer is current-user, with a WebView2 bootstrapper when needed.

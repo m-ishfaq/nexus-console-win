@@ -1,6 +1,6 @@
 # Implementation Status
 
-Last updated: 2026-12-12 (v0.2.0 prepared: Temp files cleaner, Files browser with
+Last updated: 2026-12-12 (v1.0.0 prepared: Temp files cleaner, Files browser with
 search/preview/auto-refresh, and packaged-app shortcut fix; release installer built but
 not visually inspected / not exercised live) on Windows 11 x64.
 
